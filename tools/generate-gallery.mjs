@@ -93,6 +93,48 @@ ${renderSwatchCard(s.id, { hex: s.bad }, 'bad', `--tol-${s.id}-bad`)}
         </div>`
       : '';
 
+  const lutBadEntries = s.lutBad ? Object.entries(s.lutBad) : [];
+  const lutBadHtml =
+    lutBadEntries.length > 0
+      ? `        <div class="sub-block">
+          <h4>LUT-specific bad / missing data overrides (<code>lutBad</code>)</h4>
+          <ul class="swatch-grid">
+${lutBadEntries.map(([n, hex]) => renderSwatchCard(s.id, { hex }, `n=${n} bad`, `--tol-${s.id}-n${n}-bad`)).join('\n')}
+          </ul>
+        </div>`
+      : '';
+
+  const discreteHtml =
+    s.discreteIndexes && s.discreteIndexes.length > 0
+      ? `        <div class="sub-block">
+          <h4>Discrete variant (<code>discreteIndexes</code>)</h4>
+          <ul class="swatch-grid">
+${s.discreteIndexes.map((idx, k) => renderSwatchCard(s.id, s.colors[idx], `discrete #${k} (idx ${idx})`, `--tol-${s.id}-discrete-${k}`)).join('\n')}
+          </ul>
+        </div>`
+      : '';
+
+  const subrangesHtml =
+    s.subranges && s.subranges.length > 0
+      ? `        <div class="sub-block">
+          <h4>Named sub-ranges (<code>subranges</code>)</h4>
+${s.subranges
+  .map((sr) => {
+    const srGradient =
+      s.interpolation !== 'none'
+        ? `          <div class="gradient-bar" role="img" aria-label="Linear gradient preview for ${escapeHtml(sr.id)}" style="background: var(--tol-${escapeHtml(s.id)}-${escapeHtml(sr.id)}-gradient);"></div>\n`
+        : '';
+    const srBad = sr.bad
+      ? `          <ul class="swatch-grid">\n${renderSwatchCard(s.id, { hex: sr.bad }, `${sr.id} bad`, `--tol-${s.id}-${sr.id}-bad`)}\n          </ul>\n`
+      : '';
+    return `          <div class="subrange-item">
+            <p class="scheme-sub"><code>${escapeHtml(sr.id)}</code> · Stops: <strong>${sr.from}..${sr.to}</strong></p>
+${srGradient}${srBad}          </div>`;
+  })
+  .join('\n')}
+        </div>`
+      : '';
+
   const gradientHtml =
     s.interpolation !== 'none'
       ? `        <div class="gradient-bar" role="img" aria-label="Linear gradient preview for ${escapeHtml(s.id)}" style="background: var(--tol-${s.id}-gradient);"></div>`
@@ -120,6 +162,9 @@ ${cards}
         </ul>
 ${extrasHtml}
 ${badHtml}
+${lutBadHtml}
+${discreteHtml}
+${subrangesHtml}
       </section>`;
 }
 
@@ -428,6 +473,7 @@ export function generateGalleryJs() {
       (!rootEl.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
     rootEl.dataset.theme = isDark ? 'light' : 'dark';
   });
+  const copyTimers = new WeakMap();
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-copy-hex]');
     if (!btn) return;
@@ -436,13 +482,16 @@ export function generateGalleryJs() {
       await navigator.clipboard.writeText(hex);
       if (statusEl) statusEl.textContent = 'Copied ' + hex;
       const codeEl = btn.querySelector('code');
-      const originalText = codeEl ? codeEl.textContent : btn.textContent;
+      const prevTimer = copyTimers.get(btn);
+      if (prevTimer) clearTimeout(prevTimer);
       btn.classList.add('copied');
       if (codeEl) codeEl.textContent = 'Copied!';
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        copyTimers.delete(btn);
         btn.classList.remove('copied');
-        if (codeEl) codeEl.textContent = originalText;
+        if (codeEl) codeEl.textContent = hex;
       }, 1200);
+      copyTimers.set(btn, timer);
     } catch (_) {
       if (statusEl) statusEl.textContent = 'Copy failed';
     }

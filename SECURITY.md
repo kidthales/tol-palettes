@@ -70,8 +70,8 @@ For web assets loaded from CDNs (e.g. jsDelivr, unpkg), look up the precomputed 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-alpha.1/dist/css/tol.css"
-  integrity="sha384-3g0jAZKNIK2KxgHMBn+Qo9PTuGPS6fX4yKZFuIzuy3MEAzYQmiuGIB4EUFNkZaMb"
+  href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-beta.1/dist/css/tol.css"
+  integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X"
   crossorigin="anonymous"
 />
 ```

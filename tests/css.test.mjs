@@ -64,6 +64,29 @@ test('discrete rainbow lookup has 276 entries (1+2+...+23)', () => {
   assert.equal(properties(rd).filter(([k]) => /-n\d+-\d+$/.test(k)).length, 276);
 });
 
+test('discrete rainbow emits per-LUT bad-data tokens for n=1..23', () => {
+  const rd = schemes.find((s) => s.id === 'rainbow-discrete');
+  const map = new Map(properties(rd));
+  for (let n = 1; n <= 22; n++) {
+    assert.equal(map.get(`--tol-rainbow-discrete-n${n}-bad`), '#FFFFFF', `n=${n}`);
+  }
+  assert.equal(map.get('--tol-rainbow-discrete-n23-bad'), '#777777', 'n=23');
+});
+
+test('smooth rainbow emits subrange gradient and bad-data tokens', () => {
+  const rs = schemes.find((s) => s.id === 'rainbow-smooth');
+  const map = new Map(properties(rs));
+  for (const sr of rs.subranges) {
+    const grad = map.get(`--tol-rainbow-smooth-${sr.id}-gradient`);
+    const expectedStops = rs.colors
+      .slice(sr.from, sr.to + 1)
+      .map((c) => c.hex)
+      .join(', ');
+    assert.equal(grad, `linear-gradient(in srgb to right, ${expectedStops})`, sr.id);
+    assert.equal(map.get(`--tol-rainbow-smooth-${sr.id}-bad`), sr.bad, `${sr.id} bad`);
+  }
+});
+
 test('output is deterministic', () => {
   const a = generateAll(schemes);
   const b = generateAll([...schemes].reverse());
