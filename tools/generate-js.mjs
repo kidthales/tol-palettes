@@ -324,9 +324,23 @@ export function generateDts(schemes = loadSchemes().map((x) => x.data)) {
     .filter((s) => s.interpolation === 'none')
     .map((s) => JSON.stringify(s.id))
     .join(' | ');
+  const lutIdUnion =
+    sorted
+      .filter((s) => Boolean(s.lut))
+      .map((s) => JSON.stringify(s.id))
+      .join(' | ') || 'never';
   const subrangeIds = sorted.flatMap((s) => (s.subranges ?? []).map((r) => r.id));
   const subrangeIdUnion = subrangeIds.length > 0 ? subrangeIds.map((id) => JSON.stringify(id)).join(' | ') : 'never';
-  const constDecls = sorted.map((s) => `export declare const ${toIdent(s.id)}: Scheme;`).join('\n');
+  const constDecls = sorted
+    .map((s) => {
+      const typeName = s.lut
+        ? 'LutScheme'
+        : s.interpolation === 'none'
+          ? 'DiscreteOnlyScheme'
+          : 'InterpolatableScheme';
+      return `export declare const ${toIdent(s.id)}: ${typeName};`;
+    })
+    .join('\n');
 
   return `${HEADER}
 export type HexColor = \`#\${string}\`;
@@ -334,6 +348,7 @@ export type SchemeKind = 'qualitative' | 'diverging' | 'sequential' | 'special';
 export type InterpolationMode = 'none' | 'linear' | 'either';
 export type InterpolatableSchemeId = ${interpolatableIdUnion};
 export type DiscreteOnlySchemeId = ${discreteOnlyIdUnion};
+export type LutSchemeId = ${lutIdUnion};
 export type SchemeId = InterpolatableSchemeId | DiscreteOnlySchemeId;
 export type RainbowSubrangeId = ${subrangeIdUnion};
 
@@ -400,18 +415,19 @@ export declare function isInterpolatable(scheme: unknown): scheme is Interpolata
 export declare function hexToRgb(hex: string): [number, number, number];
 export declare function rgbToHex(r: number, g: number, b: number): HexColor;
 export declare function interpolate(
-  schemeOrId: Scheme | SchemeId | string,
+  schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   t: number,
-  options?: { subrange?: string },
+  options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor;
 export declare function sample(
-  schemeOrId: Scheme | SchemeId | string,
+  schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   count: number,
-  options?: { subrange?: string },
+  options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor[];
 export declare function discreteRainbow(n: number): HexColor[];
 export declare function discreteRainbowBad(n: number): HexColor;
-export declare function discreteColors(schemeOrId: Scheme | SchemeId | string, n?: number): HexColor[];
+export declare function discreteColors(schemeOrId: LutSchemeId | LutScheme, n?: number): HexColor[];
+export declare function discreteColors(schemeOrId: Scheme | SchemeId | string): HexColor[];
 `;
 }
 

@@ -58,7 +58,12 @@ test('dist/js/index.js and index.d.ts carry attribution headers and export all 2
     assert.deepEqual(tol[ident], src, `named export ${ident} mismatch`);
     assert.deepEqual(tol.get(src.id), src);
     assert.deepEqual(tol.getScheme(src.id), src);
-    assert.match(dtsText, new RegExp(`export declare const ${ident}: Scheme;`));
+    const expectedType = src.lut
+      ? 'LutScheme'
+      : src.interpolation === 'none'
+        ? 'DiscreteOnlyScheme'
+        : 'InterpolatableScheme';
+    assert.match(dtsText, new RegExp(`export declare const ${ident}: ${expectedType};`));
   }
 
   assert.equal(tol.get('non-existent-scheme'), undefined);

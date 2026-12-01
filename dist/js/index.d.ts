@@ -10,6 +10,7 @@ export type SchemeKind = 'qualitative' | 'diverging' | 'sequential' | 'special';
 export type InterpolationMode = 'none' | 'linear' | 'either';
 export type InterpolatableSchemeId = "burd" | "incandescent" | "iridescent" | "nightfall" | "prgn" | "rainbow-smooth" | "sunset" | "whorbr" | "ylorbr";
 export type DiscreteOnlySchemeId = "banded-12" | "banded-16" | "banded-20" | "bright" | "dark" | "groundcover" | "high-contrast" | "light" | "medium-contrast" | "muted" | "pale" | "rainbow-discrete" | "vibrant";
+export type LutSchemeId = "rainbow-discrete";
 export type SchemeId = InterpolatableSchemeId | DiscreteOnlySchemeId;
 export type RainbowSubrangeId = "rainbow_WhRd" | "rainbow_WhBr" | "rainbow_PuRd" | "rainbow_PuBr";
 
@@ -63,28 +64,28 @@ export interface LutScheme extends DiscreteOnlyScheme {
 
 export type Scheme = InterpolatableScheme | DiscreteOnlyScheme;
 
-export declare const banded12: Scheme;
-export declare const banded16: Scheme;
-export declare const banded20: Scheme;
-export declare const bright: Scheme;
-export declare const burd: Scheme;
-export declare const dark: Scheme;
-export declare const groundcover: Scheme;
-export declare const highContrast: Scheme;
-export declare const incandescent: Scheme;
-export declare const iridescent: Scheme;
-export declare const light: Scheme;
-export declare const mediumContrast: Scheme;
-export declare const muted: Scheme;
-export declare const nightfall: Scheme;
-export declare const pale: Scheme;
-export declare const prgn: Scheme;
-export declare const rainbowDiscrete: Scheme;
-export declare const rainbowSmooth: Scheme;
-export declare const sunset: Scheme;
-export declare const vibrant: Scheme;
-export declare const whorbr: Scheme;
-export declare const ylorbr: Scheme;
+export declare const banded12: DiscreteOnlyScheme;
+export declare const banded16: DiscreteOnlyScheme;
+export declare const banded20: DiscreteOnlyScheme;
+export declare const bright: DiscreteOnlyScheme;
+export declare const burd: InterpolatableScheme;
+export declare const dark: DiscreteOnlyScheme;
+export declare const groundcover: DiscreteOnlyScheme;
+export declare const highContrast: DiscreteOnlyScheme;
+export declare const incandescent: InterpolatableScheme;
+export declare const iridescent: InterpolatableScheme;
+export declare const light: DiscreteOnlyScheme;
+export declare const mediumContrast: DiscreteOnlyScheme;
+export declare const muted: DiscreteOnlyScheme;
+export declare const nightfall: InterpolatableScheme;
+export declare const pale: DiscreteOnlyScheme;
+export declare const prgn: InterpolatableScheme;
+export declare const rainbowDiscrete: LutScheme;
+export declare const rainbowSmooth: InterpolatableScheme;
+export declare const sunset: InterpolatableScheme;
+export declare const vibrant: DiscreteOnlyScheme;
+export declare const whorbr: InterpolatableScheme;
+export declare const ylorbr: InterpolatableScheme;
 
 export declare const schemes: Readonly<Record<SchemeId, Scheme>>;
 export declare const schemeList: readonly Scheme[];
@@ -97,15 +98,16 @@ export declare function isInterpolatable(scheme: unknown): scheme is Interpolata
 export declare function hexToRgb(hex: string): [number, number, number];
 export declare function rgbToHex(r: number, g: number, b: number): HexColor;
 export declare function interpolate(
-  schemeOrId: Scheme | SchemeId | string,
+  schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   t: number,
-  options?: { subrange?: string },
+  options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor;
 export declare function sample(
-  schemeOrId: Scheme | SchemeId | string,
+  schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   count: number,
-  options?: { subrange?: string },
+  options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor[];
 export declare function discreteRainbow(n: number): HexColor[];
 export declare function discreteRainbowBad(n: number): HexColor;
-export declare function discreteColors(schemeOrId: Scheme | SchemeId | string, n?: number): HexColor[];
+export declare function discreteColors(schemeOrId: LutSchemeId | LutScheme, n?: number): HexColor[];
+export declare function discreteColors(schemeOrId: Scheme | SchemeId | string): HexColor[];
