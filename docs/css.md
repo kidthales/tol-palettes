@@ -44,5 +44,5 @@ When published to npm, all CSS files are available via jsDelivr and unpkg:
 <link rel="stylesheet" href="https://unpkg.com/@kidthales/tol-palettes/dist/css/bright.css">
 
 <!-- Pinned pre-release version (uses npm @next channel, not @latest; resolves on CDN once published) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-alpha.1/dist/css/tol.css" integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-beta.1/dist/css/tol.css" integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X" crossorigin="anonymous">
 ```

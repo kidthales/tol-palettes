@@ -5,6 +5,20 @@ All notable changes to `@kidthales/tol-palettes` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.1] - 2026-12-01
+
+### Added
+- **Discriminated TypeScript Interpolation Safety (`dist/js/index.d.ts`)**: Added `InterpolatableScheme`, `DiscreteOnlyScheme`, and `isInterpolatable()` type guard in `tools/generate-js.mjs`, restricting `interpolate()` and `sample()` overloads to continuous/interpolatable schemes at compile time while adding `getNamed()` overloads (#93).
+- **`getNamed()` Colour Lookup & Strict Runtime Guards (`dist/js/index.js`)**: Exported `getNamed(scheme, name)` for named swatch lookup, added `/* @__PURE__ */` recursive `freeze()` across all exported scheme objects (preserving bundler tree-shaking), and enforced strict input validation (`NaN`/`Infinity` rejection in `rgbToHex()`, integer/LUT-key bounds in `discreteColors()`, and finite `[0, 1]` checks in `interpolate()`/`sample()`) (#92).
+- **Rainbow Per-LUT Bad & Subrange CSS Tokens (`dist/css/`)**: Emitted `--tol-rainbow-discrete-n<1..23>-bad` (`#FFFFFF` for `1..22`, `#777777` for `23`) and `--tol-rainbow-smooth-<subrangeId>-gradient` / `-bad` custom properties in `tools/generate-css.mjs` (#94).
+- **Reference Gallery Metadata Display (`dist/gallery/`)**: Rendered `lutBad`, `discreteIndexes`, and `subranges` metadata sections in `tools/generate-gallery.mjs` (`dist/gallery/index.html`) (#94).
+
+### Fixed
+- **Gallery Rapid-Click Copy Timer Race (`dist/gallery/gallery.js`)**: Tracked per-button copy feedback timers via `data-copy-hex` and a `WeakMap` to prevent label corruption on rapid double-clicks (#94).
+
+### Changed
+- **Version Bump (`1.0.0-beta.1`)**: Synchronized `package.json`, `package-lock.json`, `pyproject.toml` (`1.0.0b1`, `"Development Status :: 4 - Beta"`), `CITATION.cff` (`2026-12-01`), `dist/godot/addons/tol_palettes/plugin.cfg`, `dist/py/tol_palettes.py`, `dist/sri.json`, `dist/manifest.json`, `dist/SHA256SUMS.txt`, and pinned CDN/SRI documentation references (#94).
+
 ## [1.0.0-alpha.1] - 2026-11-14
 
 ### Added
