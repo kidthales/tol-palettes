@@ -1,25 +1,25 @@
 {
   "name": "@kidthales/tol-palettes",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-beta.1",
   "artifacts": {
     "index.js": {
-      "sha256": "99abe5af9f15cc673b61117e0c31c3123a519d924201c48c2db486ce948b6730",
-      "size_bytes": 29590
+      "sha256": "b584f2fac5244f2ca4a07e0cc6d031998547d01bd151b6b8498b3d89e4510cc1",
+      "size_bytes": 33207
     },
     "schemes.json": {
       "sha256": "dfb8f87137d48c6654c63d319f03ef0f969143e01eb40e02b7198bbb9048b9a1",
       "size_bytes": 29456
     },
     "sri.json": {
-      "sha256": "ce9bde74a80974f874e5d2bdf1eb0e21146e5d8a0edf111a6dd6fa03cdb424b2",
-      "size_bytes": 4654
+      "sha256": "b759a7f8230fb2925dea7c08658e59a2747ee4f666fbb080430ffa973ee7b60c",
+      "size_bytes": 4653
     },
     "tol-palettes-aseprite.zip": {
       "sha256": "0fc42dd97eafba3ca10ac92079b2fb51553d735b585d6a17fa1072807704f4c6",
       "size_bytes": 14783
     },
     "tol-palettes-godot.zip": {
-      "sha256": "2550578008f105ddeec0cd855e35d502e56b956127c1c554b74eac97d40401ec",
+      "sha256": "6d4a03d3e4c3f0a4ccf146ca7aa856e2da23ef8cbb61c22f1754eca33e3f4fa1",
       "size_bytes": 20977
     },
     "tol-palettes-gpl.zip": {
@@ -27,11 +27,11 @@
       "size_bytes": 14218
     },
     "tol.css": {
-      "sha256": "565a29e384b52f0beba0ba17b02cf68aa1a9c89b7ee3f3bb5feb484642dda09d",
-      "size_bytes": 25385
+      "sha256": "564e71606c379f765242ef1cef230722407bdcbe1a2c9891d7f3562d18c7d770",
+      "size_bytes": 27897
     },
     "tol_palettes.py": {
-      "sha256": "4a74be228e7dea56fe98ac16a5f67ea54761d0d6c106cd6e0acbed8e8951b556",
+      "sha256": "2bdf4d0dca1bdbb718d5d6c17942ecbbc6102cc58a694a7bf59c784a429aa069",
       "size_bytes": 28117
     }
   }

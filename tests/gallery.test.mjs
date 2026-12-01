@@ -60,12 +60,90 @@ test('dist/gallery/gallery.js exists, carries attribution, and matches generator
   assert.match(js, /not affiliated with or endorsed by Paul Tol/);
 
   // Client event logic, feedback, and error handling
+  assert.match(js, /new WeakMap\(\)/);
+  assert.match(js, /clearTimeout\(/);
   assert.match(js, /btn\.classList\.add\('copied'\)/);
   assert.match(js, /codeEl\.textContent = 'Copied!'/);
+  assert.match(js, /codeEl\.textContent = hex/);
   assert.match(js, /statusEl\.textContent = 'Copy failed'/);
   assert.match(js, /document\.getElementById\('themeToggle'\)/);
   assert.match(js, /navigator\.clipboard\.writeText/);
   assert.match(js, /data-canvas-set/);
+});
+
+test('dist/gallery/gallery.js handles rapid double-clicks without clobbering hex text or leaking timers', async () => {
+  const js = readFileSync(galleryJsPath, 'utf8');
+  const listeners = new Map();
+  let nextTimerId = 1;
+  const activeTimers = new Map();
+
+  const codeEl = { textContent: '#4477AA' };
+  const classes = new Set();
+  const btn = {
+    getAttribute: (attr) => (attr === 'data-copy-hex' ? '#4477AA' : null),
+    querySelector: (sel) => (sel === 'code' ? codeEl : null),
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+    },
+  };
+  const statusEl = { textContent: '' };
+
+  const fakeDocument = {
+    documentElement: { dataset: {} },
+    getElementById: (id) => (id === 'copyStatus' ? statusEl : null),
+    querySelectorAll: () => [],
+    addEventListener: (type, fn) => listeners.set(type, fn),
+  };
+  const fakeWindow = {
+    matchMedia: () => ({ matches: false }),
+  };
+  const fakeNavigator = {
+    clipboard: { writeText: async () => {} },
+  };
+
+  const fn = new Function(
+    'document',
+    'window',
+    'navigator',
+    'setTimeout',
+    'clearTimeout',
+    js,
+  );
+  fn(
+    fakeDocument,
+    fakeWindow,
+    fakeNavigator,
+    (cb) => {
+      const id = nextTimerId++;
+      activeTimers.set(id, cb);
+      return id;
+    },
+    (id) => {
+      activeTimers.delete(id);
+    },
+  );
+
+  const clickHandler = listeners.get('click');
+  assert.equal(typeof clickHandler, 'function');
+
+  // First click
+  await clickHandler({ target: { closest: () => btn } });
+  assert.equal(codeEl.textContent, 'Copied!');
+  assert.ok(classes.has('copied'));
+  assert.equal(activeTimers.size, 1);
+
+  // Rapid second click before first timer expires
+  await clickHandler({ target: { closest: () => btn } });
+  assert.equal(codeEl.textContent, 'Copied!');
+  assert.ok(classes.has('copied'));
+  assert.equal(activeTimers.size, 1, 'previous timer must be cleared so only one timer remains active');
+
+  // Fire remaining timer
+  const [remainingCb] = [...activeTimers.values()];
+  remainingCb();
+  assert.equal(codeEl.textContent, '#4477AA');
+  assert.ok(!classes.has('copied'));
 });
 
 test('dist/gallery/CNAME exists and contains custom domain', () => {
@@ -127,6 +205,28 @@ test('gallery renders all 22 schemes with copyable hex buttons, contrast ratios 
     }
     if (s.bad) {
       assert.match(html, new RegExp(`data-copy-hex="${s.bad}"`));
+    }
+    if (s.lutBad) {
+      for (const [n, hex] of Object.entries(s.lutBad)) {
+        assert.match(html, new RegExp(`--tol-${s.id}-n${n}-bad`));
+        assert.match(html, new RegExp(`data-copy-hex="${hex}"`));
+      }
+    }
+    if (s.discreteIndexes) {
+      s.discreteIndexes.forEach((idx, k) => {
+        assert.match(html, new RegExp(`--tol-${s.id}-discrete-${k}`));
+        assert.match(html, new RegExp(`data-copy-hex="${s.colors[idx].hex}"`));
+      });
+    }
+    if (s.subranges) {
+      for (const sr of s.subranges) {
+        assert.match(html, new RegExp(`${sr.id}`));
+        assert.match(html, new RegExp(`--tol-${s.id}-${sr.id}-gradient`));
+        if (sr.bad) {
+          assert.match(html, new RegExp(`--tol-${s.id}-${sr.id}-bad`));
+          assert.match(html, new RegExp(`data-copy-hex="${sr.bad}"`));
+        }
+      }
     }
   }
 

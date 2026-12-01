@@ -27,6 +27,7 @@
       (!rootEl.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
     rootEl.dataset.theme = isDark ? 'light' : 'dark';
   });
+  const copyTimers = new WeakMap();
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-copy-hex]');
     if (!btn) return;
@@ -35,13 +36,16 @@
       await navigator.clipboard.writeText(hex);
       if (statusEl) statusEl.textContent = 'Copied ' + hex;
       const codeEl = btn.querySelector('code');
-      const originalText = codeEl ? codeEl.textContent : btn.textContent;
+      const prevTimer = copyTimers.get(btn);
+      if (prevTimer) clearTimeout(prevTimer);
       btn.classList.add('copied');
       if (codeEl) codeEl.textContent = 'Copied!';
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        copyTimers.delete(btn);
         btn.classList.remove('copied');
-        if (codeEl) codeEl.textContent = originalText;
+        if (codeEl) codeEl.textContent = hex;
       }, 1200);
+      copyTimers.set(btn, timer);
     } catch (_) {
       if (statusEl) statusEl.textContent = 'Copy failed';
     }

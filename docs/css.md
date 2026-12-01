@@ -15,6 +15,9 @@ All properties are declared on `:root`.
 | `--tol-<id>-gradient` | `linear-gradient(in srgb to right, ...)` for schemes meant to be interpolated (`interpolation` is `linear` or `either`). |
 | `--tol-<id>-discrete-<k>` | The discrete variant when it differs from using every colour (for example nightfall uses every second colour). |
 | `--tol-<id>-n<N>-<k>` | Discrete rainbow only: the k-th colour when N colours are requested (N = 1 to 23). |
+| `--tol-<id>-n<N>-bad` | Discrete rainbow only: bad-data colour for N requested colours (`#FFFFFF` for 1–22, `#777777` for 23). |
+| `--tol-<id>-<subrangeId>-gradient` | Smooth rainbow only: `linear-gradient(in srgb to right, ...)` for a named sub-range. |
+| `--tol-<id>-<subrangeId>-bad` | Smooth rainbow only: bad-data colour for a named sub-range. |
 
 Example:
 
@@ -41,5 +44,5 @@ When published to npm, all CSS files are available via jsDelivr and unpkg:
 <link rel="stylesheet" href="https://unpkg.com/@kidthales/tol-palettes/dist/css/bright.css">
 
 <!-- Pinned pre-release version (uses npm @next channel, not @latest; resolves on CDN once published) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-alpha.1/dist/css/tol.css" integrity="sha384-3g0jAZKNIK2KxgHMBn+Qo9PTuGPS6fX4yKZFuIzuy3MEAzYQmiuGIB4EUFNkZaMb" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-beta.1/dist/css/tol.css" integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X" crossorigin="anonymous">
 ```

@@ -9,6 +9,9 @@
 //   --tol-<id>-gradient          linear-gradient for schemes meant to be interpolated
 //   --tol-<id>-discrete-<k>      discrete variant when it differs (discreteIndexes)
 //   --tol-<id>-n<N>-<k>          discrete rainbow lookup: N requested colours, k-th colour
+//   --tol-<id>-n<N>-bad          discrete rainbow bad-data colour for N requested colours
+//   --tol-<id>-<subrangeId>-gradient  linear-gradient for a named sub-range
+//   --tol-<id>-<subrangeId>-bad       bad-data colour for a named sub-range
 import { mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +39,21 @@ export function properties(s) {
   }
   if (s.discreteIndexes) s.discreteIndexes.forEach((idx, k) => out.push([`${p}-discrete-${k}`, s.colors[idx].hex]));
   if (s.lut) {
-    s.lut.forEach((row, n) => row.forEach((idx, k) => out.push([`${p}-n${n + 1}-${k}`, s.colors[idx].hex])));
+    s.lut.forEach((row, n) => {
+      const N = n + 1;
+      row.forEach((idx, k) => out.push([`${p}-n${N}-${k}`, s.colors[idx].hex]));
+      const lutBadHex = s.lutBad?.[String(N)] ?? s.bad;
+      if (lutBadHex) out.push([`${p}-n${N}-bad`, lutBadHex]);
+    });
+  }
+  if (s.subranges) {
+    for (const sr of s.subranges) {
+      if (s.interpolation !== 'none') {
+        const slice = s.colors.slice(sr.from, sr.to + 1);
+        out.push([`${p}-${sr.id}-gradient`, `linear-gradient(in srgb to right, ${slice.map((c) => c.hex).join(', ')})`]);
+      }
+      if (sr.bad) out.push([`${p}-${sr.id}-bad`, sr.bad]);
+    }
   }
   return out;
 }
