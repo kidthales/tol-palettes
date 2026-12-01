@@ -85,11 +85,12 @@ export function getScheme(schemeOrId) {
     typeof schemeOrId === 'object' &&
     !Array.isArray(schemeOrId) &&
     Array.isArray(schemeOrId.colors) &&
-    schemeOrId.colors.length > 0
+    schemeOrId.colors.length > 0 &&
+    schemeOrId.colors.every((c) => c !== null && typeof c === 'object' && typeof c.hex === 'string')
   ) {
     return schemeOrId;
   }
-  throw new TypeError('Expected a scheme id string or a scheme object with a non-empty colors array');
+  throw new TypeError('Expected a scheme id string or a scheme object with a non-empty colors array of { hex: string }');
 }
 
 /**
@@ -139,16 +140,7 @@ export function hexToRgb(hex) {
  * @param {number} b
  * @returns {string}
  */
-export function rgbToHex(r, g, b) {
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
-    throw new TypeError(
-      'Expected finite numbers for RGB channels, got (' + String(r) + ', ' + String(g) + ', ' + String(b) + ')',
-    );
-  }
-  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
-  const hex2 = (v) => clamp(v).toString(16).toUpperCase().padStart(2, '0');
-  return '#' + hex2(r) + hex2(g) + hex2(b);
-}
+export ${rgbToHex.toString()}
 
 /**
  * Type guard returning true if a scheme supports linear interpolation ('linear' or 'either').
@@ -261,22 +253,30 @@ export function discreteRainbowBad(n) {
  */
 export function discreteColors(schemeOrId, n) {
   const scheme = getScheme(schemeOrId);
+  const idLabel = typeof scheme.id === 'string' && scheme.id.length > 0 ? scheme.id : 'custom';
+  const pickHex = (idx) => {
+    const entry = scheme.colors[idx];
+    if (!entry) {
+      throw new RangeError('Colour index ' + String(idx) + ' out of bounds for scheme "' + idLabel + '"');
+    }
+    return entry.hex;
+  };
   if (scheme.lut) {
     const len = n === undefined ? scheme.lut.length : n;
     if (!Number.isInteger(len) || len < 1 || len > scheme.lut.length) {
       throw new RangeError(
-        'Length for "' + scheme.id + '" must be an integer in 1..' + scheme.lut.length + ', got ' + String(len),
+        'Length for "' + idLabel + '" must be an integer in 1..' + scheme.lut.length + ', got ' + String(len),
       );
     }
-    return scheme.lut[len - 1].map((idx) => scheme.colors[idx].hex);
+    return scheme.lut[len - 1].map(pickHex);
   }
   if (n !== undefined) {
     throw new RangeError(
-      'Scheme "' + scheme.id + '" does not have a LUT and does not accept discrete length n=' + String(n),
+      'Scheme "' + idLabel + '" does not have a LUT and does not accept discrete length n=' + String(n),
     );
   }
   if (scheme.discreteIndexes) {
-    return scheme.discreteIndexes.map((idx) => scheme.colors[idx].hex);
+    return scheme.discreteIndexes.map(pickHex);
   }
   return scheme.colors.map((c) => c.hex);
 }
@@ -414,11 +414,21 @@ export declare function getNamed(schemeOrId: Scheme | SchemeId | string, name: s
 export declare function isInterpolatable(scheme: unknown): scheme is InterpolatableScheme;
 export declare function hexToRgb(hex: string): [number, number, number];
 export declare function rgbToHex(r: number, g: number, b: number): HexColor;
+/**
+ * Linearly interpolate a scheme in sRGB at position t in [0, 1].
+ * \`options.subrange\` uses \`RainbowSubrangeId | (string & {})\` intentionally to preserve
+ * IDE autocomplete for built-in subranges while allowing custom scheme subrange IDs (validated at runtime).
+ */
 export declare function interpolate(
   schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   t: number,
   options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor;
+/**
+ * Sample count evenly spaced interpolated hex stops across [0, 1].
+ * \`options.subrange\` uses \`RainbowSubrangeId | (string & {})\` intentionally to preserve
+ * IDE autocomplete for built-in subranges while allowing custom scheme subrange IDs (validated at runtime).
+ */
 export declare function sample(
   schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   count: number,

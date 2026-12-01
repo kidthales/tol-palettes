@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Gallery Rapid-Click Copy Timer Race (`dist/gallery/gallery.js`)**: Tracked per-button copy feedback timers via `data-copy-hex` and a `WeakMap` to prevent label corruption on rapid double-clicks (#94).
 
 ### Changed
+- **BREAKING — Discriminated TypeScript Interpolation Signatures (`dist/js/index.d.ts`)**: `interpolate()` and `sample()` now require `InterpolatableSchemeId | InterpolatableScheme` and no longer accept arbitrary `string` IDs or unnarrowed `Scheme` values. Callers passing a `Scheme` from `get()` or `getScheme()` must narrow with `isInterpolatable(scheme)` first (#93).
 - **Version Bump (`1.0.0-beta.1`)**: Synchronized `package.json`, `package-lock.json`, `pyproject.toml` (`1.0.0b1`, `"Development Status :: 4 - Beta"`), `CITATION.cff` (`2026-12-01`), `dist/godot/addons/tol_palettes/plugin.cfg`, `dist/py/tol_palettes.py`, `dist/sri.json`, `dist/manifest.json`, `dist/SHA256SUMS.txt`, and pinned CDN/SRI documentation references (#94).
 
 ## [1.0.0-alpha.1] - 2026-11-14

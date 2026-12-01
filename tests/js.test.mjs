@@ -225,8 +225,24 @@ test('getNamed resolves named colours across colors and extras and rejects unkno
 });
 
 test('strict input guards reject invalid schemes, non-finite RGB, and invalid discrete lengths', () => {
-  // getScheme: reject non-strings, arrays, and objects without non-empty colors arrays
-  for (const badScheme of [null, undefined, 0, 42, true, false, Symbol('s'), [], [{}], {}, { colors: [] }, { colors: 'bad' }]) {
+  // getScheme: reject non-strings, arrays, and objects without non-empty colors arrays of { hex: string }
+  for (const badScheme of [
+    null,
+    undefined,
+    0,
+    42,
+    true,
+    false,
+    Symbol('s'),
+    [],
+    [{}],
+    {},
+    { colors: [] },
+    { colors: 'bad' },
+    { colors: [null] },
+    { colors: [{}] },
+    { colors: [{ hex: 123 }] },
+  ]) {
     assert.throws(() => tol.getScheme(badScheme), TypeError);
   }
   assert.throws(() => tol.getScheme(''), RangeError);
@@ -234,6 +250,8 @@ test('strict input guards reject invalid schemes, non-finite RGB, and invalid di
 
   const customScheme = { id: 'custom', colors: [{ hex: '#123456' }] };
   assert.equal(tol.getScheme(customScheme), customScheme);
+  assert.throws(() => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], discreteIndexes: [5] }), RangeError);
+  assert.throws(() => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], lut: [[5]] }, 1), RangeError);
 
   // hexToRgb (runtime + generator): reject non-strings and malformed hex strings
   for (const fn of [tol.hexToRgb, genHexToRgb]) {
@@ -302,7 +320,7 @@ test('dist/js/index.js preserves single-palette bundler tree-shaking invariants'
   // Every top-level freeze(...) call must be preceded by /* @__PURE__ */
   const allFreezeCalls = jsText.match(/freeze\(/g) ?? [];
   const pureFreezeCalls = jsText.match(/\/\* @__PURE__ \*\/ freeze\(/g) ?? [];
-  // 1 declaration ("function freeze(") + 2 recursive calls inside freeze() + 24 annotated top-level exports = 27
+  // 1 declaration ("function freeze(") + 2 matches inside freeze() (recursive call + Object.freeze() + (sourceSchemes.length + 2) annotated top-level exports
   assert.equal(pureFreezeCalls.length, sourceSchemes.length + 2);
   assert.equal(allFreezeCalls.length, sourceSchemes.length + 2 + 3);
 

@@ -97,11 +97,21 @@ export declare function getNamed(schemeOrId: Scheme | SchemeId | string, name: s
 export declare function isInterpolatable(scheme: unknown): scheme is InterpolatableScheme;
 export declare function hexToRgb(hex: string): [number, number, number];
 export declare function rgbToHex(r: number, g: number, b: number): HexColor;
+/**
+ * Linearly interpolate a scheme in sRGB at position t in [0, 1].
+ * `options.subrange` uses `RainbowSubrangeId | (string & {})` intentionally to preserve
+ * IDE autocomplete for built-in subranges while allowing custom scheme subrange IDs (validated at runtime).
+ */
 export declare function interpolate(
   schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   t: number,
   options?: { subrange?: RainbowSubrangeId | (string & {}) },
 ): HexColor;
+/**
+ * Sample count evenly spaced interpolated hex stops across [0, 1].
+ * `options.subrange` uses `RainbowSubrangeId | (string & {})` intentionally to preserve
+ * IDE autocomplete for built-in subranges while allowing custom scheme subrange IDs (validated at runtime).
+ */
 export declare function sample(
   schemeOrId: InterpolatableSchemeId | InterpolatableScheme,
   count: number,

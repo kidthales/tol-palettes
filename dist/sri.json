@@ -118,14 +118,14 @@
       "integrity": "sha384-+BHe87BKQgrFSyiUo5hN90KSiN2DIut2tZJ24b7DRtadqip+8FsECvhVcmpWFmwH"
     },
     "dist/js/index.d.ts": {
-      "bytes": 4910,
-      "gzipBytes": 1243,
-      "integrity": "sha384-gW0iYnlQkf/iMabe2fC+ThmhCk9WS76HvjaJd595QBMLEe+FZMUGMzX5viT1qcI8"
+      "bytes": 5456,
+      "gzipBytes": 1407,
+      "integrity": "sha384-1ioW0OsKhWqYbYixRaL3ib4Q3th7tbUmuisuLt/fCey/ZxqLDIr7h6l/nKkhODsg"
     },
     "dist/js/index.js": {
-      "bytes": 32434,
-      "gzipBytes": 5754,
-      "integrity": "sha384-FISX5/bV9sFrREA/+Rvy14EkRq1QwvGIIIR5rLlyAFdA8WX1mjfJ4khjxqqMEmdc"
+      "bytes": 32798,
+      "gzipBytes": 5853,
+      "integrity": "sha384-EIM3OaSo8/F1AVaRtsrqDX9LF4melkvQuB3C+Dv2prav62AHWZGfRnD79oX8LJF7"
     },
     "dist/json/schemes.json": {
       "bytes": 29456,

@@ -52,14 +52,15 @@ function renderSwatchCard(schemeId, color, labelPrefix, cssVar) {
   const nameHtml = color.name ? ` <span class="swatch-name">${escapeHtml(color.name)}</span>` : '';
   const ariaLabel = `Copy ${color.hex} (${schemeId} ${labelPrefix}${color.name ? ' ' + color.name : ''})`;
 
+  const safeHex = escapeHtml(color.hex);
   return `          <li class="swatch-card">
-            <div class="swatch-chip" style="background-color: var(${cssVar}, ${color.hex});"></div>
+            <div class="swatch-chip" style="background-color: var(${escapeHtml(cssVar)}, ${safeHex});"></div>
             <div class="swatch-meta">
               <div class="swatch-head">
                 <span class="swatch-idx">${escapeHtml(labelPrefix)}</span>${nameHtml}
               </div>
-              <button type="button" class="copy-btn" data-copy-hex="${color.hex}" aria-label="${escapeHtml(ariaLabel)}">
-                <code>${color.hex}</code>
+              <button type="button" class="copy-btn" data-copy-hex="${safeHex}" aria-label="${escapeHtml(ariaLabel)}">
+                <code>${safeHex}</code>
               </button>
               <dl class="contrast-list">
                 <div><dt>vs #FFF</dt><dd>${vsWhite}:1</dd></div>
@@ -137,7 +138,7 @@ ${srGradient}${srBad}          </div>`;
 
   const gradientHtml =
     s.interpolation !== 'none'
-      ? `        <div class="gradient-bar" role="img" aria-label="Linear gradient preview for ${escapeHtml(s.id)}" style="background: var(--tol-${s.id}-gradient);"></div>`
+      ? `        <div class="gradient-bar" role="img" aria-label="Linear gradient preview for ${escapeHtml(s.id)}" style="background: var(--tol-${escapeHtml(s.id)}-gradient);"></div>`
       : '';
 
   const sourceParts = [];
