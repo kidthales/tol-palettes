@@ -1784,6 +1784,20 @@ export function rgbToHex(r, g, b) {
 }
 
 /**
+ * Type guard returning true if a scheme supports linear interpolation ('linear' or 'either').
+ * @param {unknown} scheme
+ * @returns {boolean}
+ */
+export function isInterpolatable(scheme) {
+  return (
+    scheme !== null &&
+    typeof scheme === 'object' &&
+    !Array.isArray(scheme) &&
+    (scheme.interpolation === 'linear' || scheme.interpolation === 'either')
+  );
+}
+
+/**
  * Linearly interpolate a scheme in sRGB at position t in [0, 1].
  * Only allowed for schemes with interpolation: 'linear' | 'either'.
  * @param {string | object} schemeOrId

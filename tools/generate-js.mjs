@@ -151,6 +151,20 @@ export function rgbToHex(r, g, b) {
 }
 
 /**
+ * Type guard returning true if a scheme supports linear interpolation ('linear' or 'either').
+ * @param {unknown} scheme
+ * @returns {boolean}
+ */
+export function isInterpolatable(scheme) {
+  return (
+    scheme !== null &&
+    typeof scheme === 'object' &&
+    !Array.isArray(scheme) &&
+    (scheme.interpolation === 'linear' || scheme.interpolation === 'either')
+  );
+}
+
+/**
  * Linearly interpolate a scheme in sRGB at position t in [0, 1].
  * Only allowed for schemes with interpolation: 'linear' | 'either'.
  * @param {string | object} schemeOrId
@@ -302,14 +316,26 @@ ${JS_HELPERS}`;
 
 export function generateDts(schemes = loadSchemes().map((x) => x.data)) {
   const sorted = [...schemes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const idUnion = sorted.map((s) => JSON.stringify(s.id)).join(' | ');
+  const interpolatableIdUnion = sorted
+    .filter((s) => s.interpolation !== 'none')
+    .map((s) => JSON.stringify(s.id))
+    .join(' | ');
+  const discreteOnlyIdUnion = sorted
+    .filter((s) => s.interpolation === 'none')
+    .map((s) => JSON.stringify(s.id))
+    .join(' | ');
+  const subrangeIds = sorted.flatMap((s) => (s.subranges ?? []).map((r) => r.id));
+  const subrangeIdUnion = subrangeIds.length > 0 ? subrangeIds.map((id) => JSON.stringify(id)).join(' | ') : 'never';
   const constDecls = sorted.map((s) => `export declare const ${toIdent(s.id)}: Scheme;`).join('\n');
 
   return `${HEADER}
 export type HexColor = \`#\${string}\`;
 export type SchemeKind = 'qualitative' | 'diverging' | 'sequential' | 'special';
 export type InterpolationMode = 'none' | 'linear' | 'either';
-export type SchemeId = ${idUnion};
+export type InterpolatableSchemeId = ${interpolatableIdUnion};
+export type DiscreteOnlySchemeId = ${discreteOnlyIdUnion};
+export type SchemeId = InterpolatableSchemeId | DiscreteOnlySchemeId;
+export type RainbowSubrangeId = ${subrangeIdUnion};
 
 export interface SchemeColor {
   readonly hex: HexColor;
@@ -333,19 +359,33 @@ export interface SchemeSource {
   readonly notes?: readonly string[];
 }
 
-export interface Scheme {
-  readonly id: SchemeId;
+interface SchemeBase {
   readonly kind: SchemeKind;
   readonly colors: readonly SchemeColor[];
   readonly extras?: readonly SchemeColor[];
   readonly bad?: HexColor;
-  readonly interpolation: InterpolationMode;
   readonly discreteIndexes?: readonly number[];
   readonly lut?: readonly (readonly number[])[];
   readonly lutBad?: Readonly<Record<string, HexColor>>;
   readonly subranges?: readonly SchemeSubrange[];
   readonly source: SchemeSource;
 }
+
+export interface InterpolatableScheme extends SchemeBase {
+  readonly id: InterpolatableSchemeId;
+  readonly interpolation: 'linear' | 'either';
+}
+
+export interface DiscreteOnlyScheme extends SchemeBase {
+  readonly id: DiscreteOnlySchemeId;
+  readonly interpolation: 'none';
+}
+
+export interface LutScheme extends DiscreteOnlyScheme {
+  readonly lut: readonly (readonly number[])[];
+}
+
+export type Scheme = InterpolatableScheme | DiscreteOnlyScheme;
 
 ${constDecls}
 
@@ -356,6 +396,7 @@ export declare function get(id: SchemeId): Scheme;
 export declare function get(id: string): Scheme | undefined;
 export declare function getScheme(schemeOrId: Scheme | SchemeId | string): Scheme;
 export declare function getNamed(schemeOrId: Scheme | SchemeId | string, name: string): HexColor;
+export declare function isInterpolatable(scheme: unknown): scheme is InterpolatableScheme;
 export declare function hexToRgb(hex: string): [number, number, number];
 export declare function rgbToHex(r: number, g: number, b: number): HexColor;
 export declare function interpolate(

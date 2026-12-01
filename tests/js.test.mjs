@@ -343,4 +343,24 @@ test('dist/js/index.js preserves single-palette bundler tree-shaking invariants'
 
   const dtsText = readFileSync(join(root, 'dist', 'js', 'index.d.ts'), 'utf8');
   assert.match(dtsText, /export declare function getNamed\(/);
+  assert.match(dtsText, /export declare function isInterpolatable\(/);
+  assert.match(dtsText, /export type InterpolatableSchemeId =/);
+  assert.match(dtsText, /export type DiscreteOnlySchemeId =/);
+  assert.match(dtsText, /export type RainbowSubrangeId =/);
+  assert.match(dtsText, /export interface InterpolatableScheme\b/);
+  assert.match(dtsText, /export interface DiscreteOnlyScheme\b/);
+  assert.match(dtsText, /export interface LutScheme\b/);
+});
+
+test('isInterpolatable returns true only for schemes with linear or either interpolation', () => {
+  for (const src of sourceSchemes) {
+    const expected = src.interpolation === 'linear' || src.interpolation === 'either';
+    assert.equal(tol.isInterpolatable(tol[toIdent(src.id)]), expected, `Unexpected isInterpolatable(${src.id})`);
+  }
+  assert.equal(tol.isInterpolatable({ interpolation: 'linear' }), true);
+  assert.equal(tol.isInterpolatable({ interpolation: 'either' }), true);
+  assert.equal(tol.isInterpolatable({ interpolation: 'none' }), false);
+  for (const bad of [null, undefined, 42, 'sunset', [], {}]) {
+    assert.equal(tol.isInterpolatable(bad), false);
+  }
 });
