@@ -252,6 +252,18 @@ test('strict input guards reject invalid schemes, non-finite RGB, and invalid di
   assert.equal(tol.getScheme(customScheme), customScheme);
   assert.throws(() => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], discreteIndexes: [5] }), RangeError);
   assert.throws(() => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], lut: [[5]] }, 1), RangeError);
+  assert.throws(
+    () => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], lut: 'bad' }, 1),
+    { name: 'TypeError', message: /Invalid LUT for scheme/ },
+  );
+  assert.throws(
+    () => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], lut: [null] }, 1),
+    { name: 'TypeError', message: /Invalid LUT row/ },
+  );
+  assert.throws(
+    () => tol.discreteColors({ id: 'custom', colors: [{ hex: '#123456' }], discreteIndexes: 'bad' }),
+    { name: 'TypeError', message: /Invalid discreteIndexes/ },
+  );
 
   // hexToRgb (runtime + generator): reject non-strings and malformed hex strings
   for (const fn of [tol.hexToRgb, genHexToRgb]) {
@@ -320,7 +332,7 @@ test('dist/js/index.js preserves single-palette bundler tree-shaking invariants'
   // Every top-level freeze(...) call must be preceded by /* @__PURE__ */
   const allFreezeCalls = jsText.match(/freeze\(/g) ?? [];
   const pureFreezeCalls = jsText.match(/\/\* @__PURE__ \*\/ freeze\(/g) ?? [];
-  // 1 declaration ("function freeze(") + 2 matches inside freeze() (recursive call + Object.freeze() + (sourceSchemes.length + 2) annotated top-level exports
+  // 3 internal matches ("function freeze(", recursive "freeze(", "Object.freeze(") + (sourceSchemes.length + 2) /* @__PURE__ */ top-level exports
   assert.equal(pureFreezeCalls.length, sourceSchemes.length + 2);
   assert.equal(allFreezeCalls.length, sourceSchemes.length + 2 + 3);
 

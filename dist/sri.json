@@ -123,9 +123,9 @@
       "integrity": "sha384-1ioW0OsKhWqYbYixRaL3ib4Q3th7tbUmuisuLt/fCey/ZxqLDIr7h6l/nKkhODsg"
     },
     "dist/js/index.js": {
-      "bytes": 32798,
-      "gzipBytes": 5853,
-      "integrity": "sha384-EIM3OaSo8/F1AVaRtsrqDX9LF4melkvQuB3C+Dv2prav62AHWZGfRnD79oX8LJF7"
+      "bytes": 33207,
+      "gzipBytes": 5911,
+      "integrity": "sha384-Tm7OcaAA0SmGF1YgheDPJUGZFeMsqreKf7lkgQtTaldKMp0KN+vWh3xrFtZt0PuW"
     },
     "dist/json/schemes.json": {
       "bytes": 29456,

@@ -37,6 +37,7 @@ export function hexToRgb(hex) {
   ];
 }
 
+// Serialized directly into dist/js/index.js via Function.prototype.toString(); keep self-contained without coverage/transpiler transforms.
 export function rgbToHex(r, g, b) {
   if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
     throw new TypeError(`Expected finite numbers for RGB channels, got (${String(r)}, ${String(g)}, ${String(b)})`);
@@ -140,7 +141,7 @@ export function hexToRgb(hex) {
  * @param {number} b
  * @returns {string}
  */
-export ${rgbToHex.toString()}
+${/* Relies on uninstrumented Function.prototype.toString() returning exact source; keep rgbToHex() self-contained. */ ''}export ${rgbToHex.toString()}
 
 /**
  * Type guard returning true if a scheme supports linear interpolation ('linear' or 'either').
@@ -262,13 +263,20 @@ export function discreteColors(schemeOrId, n) {
     return entry.hex;
   };
   if (scheme.lut) {
+    if (!Array.isArray(scheme.lut)) {
+      throw new TypeError('Invalid LUT for scheme "' + idLabel + '"');
+    }
     const len = n === undefined ? scheme.lut.length : n;
     if (!Number.isInteger(len) || len < 1 || len > scheme.lut.length) {
       throw new RangeError(
         'Length for "' + idLabel + '" must be an integer in 1..' + scheme.lut.length + ', got ' + String(len),
       );
     }
-    return scheme.lut[len - 1].map(pickHex);
+    const row = scheme.lut[len - 1];
+    if (!Array.isArray(row)) {
+      throw new TypeError('Invalid LUT row at length ' + len + ' for scheme "' + idLabel + '"');
+    }
+    return row.map(pickHex);
   }
   if (n !== undefined) {
     throw new RangeError(
@@ -276,6 +284,9 @@ export function discreteColors(schemeOrId, n) {
     );
   }
   if (scheme.discreteIndexes) {
+    if (!Array.isArray(scheme.discreteIndexes)) {
+      throw new TypeError('Invalid discreteIndexes for scheme "' + idLabel + '"');
+    }
     return scheme.discreteIndexes.map(pickHex);
   }
   return scheme.colors.map((c) => c.hex);

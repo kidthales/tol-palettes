@@ -3,15 +3,15 @@
   "version": "1.0.0-beta.1",
   "artifacts": {
     "index.js": {
-      "sha256": "4c89cca6cfe8dfbc7c6e3055ede7ac281378c5dc695892fb7d41686f0f061216",
-      "size_bytes": 32798
+      "sha256": "b584f2fac5244f2ca4a07e0cc6d031998547d01bd151b6b8498b3d89e4510cc1",
+      "size_bytes": 33207
     },
     "schemes.json": {
       "sha256": "dfb8f87137d48c6654c63d319f03ef0f969143e01eb40e02b7198bbb9048b9a1",
       "size_bytes": 29456
     },
     "sri.json": {
-      "sha256": "b68f18d6e90f8ef24a81547b42ca90f7103543a6a6f0273d41e54a88172476f9",
+      "sha256": "b759a7f8230fb2925dea7c08658e59a2747ee4f666fbb080430ffa973ee7b60c",
       "size_bytes": 4653
     },
     "tol-palettes-aseprite.zip": {

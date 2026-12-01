@@ -129,7 +129,7 @@ ${s.subranges
       ? `          <ul class="swatch-grid">\n${renderSwatchCard(s.id, { hex: sr.bad }, `${sr.id} bad`, `--tol-${s.id}-${sr.id}-bad`)}\n          </ul>\n`
       : '';
     return `          <div class="subrange-item">
-            <p class="scheme-sub"><code>${escapeHtml(sr.id)}</code> · Stops: <strong>${sr.from}..${sr.to}</strong></p>
+            <p class="scheme-sub"><code>${escapeHtml(sr.id)}</code> · Stops: <strong>${escapeHtml(sr.from)}..${escapeHtml(sr.to)}</strong></p>
 ${srGradient}${srBad}          </div>`;
   })
   .join('\n')}
