@@ -111,7 +111,7 @@ test('external ESM consumer import and TypeScript declaration integrity', async 
   assert.equal(typeof mod.sample, 'function');
 
   const dts = readFileSync(join(root, 'dist', 'js', 'index.d.ts'), 'utf8');
-  assert.match(dts, /export interface Scheme\b/);
+  assert.match(dts, /export type Scheme\b/);
   assert.match(dts, /export declare const schemes: Readonly<Record<SchemeId, Scheme>>;/);
   assert.match(dts, /export declare function interpolate\(/);
 });
