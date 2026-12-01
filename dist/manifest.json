@@ -11,7 +11,7 @@
       "size_bytes": 29456
     },
     "sri.json": {
-      "sha256": "88c12aa1d1f9ab4c1a7a0808f01a72c376b9465032b847461c9d92796029d23b",
+      "sha256": "c545dbc66fe3e32ffaab96ad82561e1a3ffa1f929818c03ea5071827dad1f7bb",
       "size_bytes": 4654
     },
     "tol-palettes-aseprite.zip": {
@@ -27,8 +27,8 @@
       "size_bytes": 14218
     },
     "tol.css": {
-      "sha256": "565a29e384b52f0beba0ba17b02cf68aa1a9c89b7ee3f3bb5feb484642dda09d",
-      "size_bytes": 25385
+      "sha256": "564e71606c379f765242ef1cef230722407bdcbe1a2c9891d7f3562d18c7d770",
+      "size_bytes": 27897
     },
     "tol_palettes.py": {
       "sha256": "4a74be228e7dea56fe98ac16a5f67ea54761d0d6c106cd6e0acbed8e8951b556",
