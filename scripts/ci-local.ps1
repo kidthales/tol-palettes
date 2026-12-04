@@ -153,7 +153,7 @@ try {
     if (-not $Gate1Only) {
         Enter-CiGate "[0/4] Gate 0: Verifying workflow single-source contract & exact step allowlist..."
         try {
-            & node (Join-Path $RootDir "tools" "check-workflows.mjs") --workflows-dir $EffectiveWorkflowsDir
+            & node (Join-Path (Join-Path $RootDir "tools") "check-workflows.mjs") --workflows-dir $EffectiveWorkflowsDir
             if ($LASTEXITCODE -ne 0) {
                 throw "Gate 0 workflow single-source verification failed."
             }
@@ -426,8 +426,9 @@ try {
             # Verify wheel PEP 561 package layout (tol_palettes/__init__.py, tol_palettes/py.typed) and execution
             $pyExtract = Join-Path $pyTmp.FullName "extracted"
             Expand-Archive -Path $wheels[0].FullName -DestinationPath $pyExtract -Force
-            $wheelInit = Join-Path $pyExtract "tol_palettes" "__init__.py"
-            $wheelTyped = Join-Path $pyExtract "tol_palettes" "py.typed"
+            $pyPkgDir = Join-Path $pyExtract "tol_palettes"
+            $wheelInit = Join-Path $pyPkgDir "__init__.py"
+            $wheelTyped = Join-Path $pyPkgDir "py.typed"
             $wheelFlat = Join-Path $pyExtract "tol_palettes.py"
             if (-not (Test-Path -Path $wheelInit -PathType Leaf)) {
                 Write-Fail "Built wheel is missing tol_palettes/__init__.py."

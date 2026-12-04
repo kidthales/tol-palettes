@@ -5,6 +5,16 @@ All notable changes to `@kidthales/tol-palettes` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **PEP 561 Static Typing & Wheel Package Layout (`dist/py/`, `pyproject.toml`)**: Added stdlib type annotations (`from __future__ import annotations`, `Final`, `Mapping`, `NamedTuple`, `@overload`) to `dist/py/tol_palettes.py`, generated `dist/py/py.typed`, and mapped `tol_palettes/__init__.py` + `tol_palettes/py.typed` into wheels via `[tool.hatch.build.targets.wheel.force-include]` (#95).
+
+### Changed
+- **BREAKING — Python Minimum Version `>=3.11` (`pyproject.toml`)**: Raised `requires-python` from `>=3.9` to `>=3.11` and updated trove classifiers to `3.11`–`3.14` (#95).
+- **BREAKING — Strict `lut` Validation (`dist/py/tol_palettes.py`)**: `tol_cmap_colors()` and `tol_cmap()` now raise `TypeError` for `bool`, `int` subclasses, or non-`int` `lut` values and `ValueError` for out-of-range `rainbow_discrete` LUTs (`1..23`) or non-`None` `lut` on non-LUT colormaps (instead of silently defaulting to `22`) (#95).
+- **Immutable `MappingProxyType` Dicts & Pickle-Safe Singleton NamedTuples (`dist/py/tol_palettes.py`)**: Wrapped `SCHEMES` and internal lookup mappings in `types.MappingProxyType` with tuple colour sequences, and pre-defined module-level `NamedTuple` classes/instances for the 6 qualitative sets (`pickle`-safe with zero per-call class allocation) (#95).
+
 ## [1.0.0-beta.1] - 2026-12-01
 
 ### Added

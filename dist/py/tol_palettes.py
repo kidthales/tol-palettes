@@ -38,10 +38,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 from __future__ import annotations
 
-from collections import namedtuple
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, overload
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast, overload
 
 if TYPE_CHECKING:
     from matplotlib.colors import LinearSegmentedColormap
@@ -380,12 +379,70 @@ OFFICIAL_CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibra
 
 CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light', 'dark', 'pale', 'groundcover')
 
-BrightCset = namedtuple('BrightCset', ('blue', 'red', 'green', 'yellow', 'cyan', 'purple', 'grey', 'black'))
-HighContrastCset = namedtuple('HighContrastCset', ('blue', 'yellow', 'red', 'black'))
-VibrantCset = namedtuple('VibrantCset', ('orange', 'blue', 'cyan', 'magenta', 'red', 'teal', 'grey', 'black'))
-MutedCset = namedtuple('MutedCset', ('rose', 'indigo', 'sand', 'green', 'cyan', 'wine', 'teal', 'olive', 'purple', 'pale_grey', 'black'))
-MediumContrastCset = namedtuple('MediumContrastCset', ('light_blue', 'dark_blue', 'light_yellow', 'dark_red', 'dark_yellow', 'light_red', 'black'))
-LightCset = namedtuple('LightCset', ('light_blue', 'orange', 'light_yellow', 'pink', 'light_cyan', 'mint', 'pear', 'olive', 'pale_grey', 'black'))
+class BrightCset(NamedTuple):
+    blue: str
+    red: str
+    green: str
+    yellow: str
+    cyan: str
+    purple: str
+    grey: str
+    black: str
+
+
+class HighContrastCset(NamedTuple):
+    blue: str
+    yellow: str
+    red: str
+    black: str
+
+
+class VibrantCset(NamedTuple):
+    orange: str
+    blue: str
+    cyan: str
+    magenta: str
+    red: str
+    teal: str
+    grey: str
+    black: str
+
+
+class MutedCset(NamedTuple):
+    rose: str
+    indigo: str
+    sand: str
+    green: str
+    cyan: str
+    wine: str
+    teal: str
+    olive: str
+    purple: str
+    pale_grey: str
+    black: str
+
+
+class MediumContrastCset(NamedTuple):
+    light_blue: str
+    dark_blue: str
+    light_yellow: str
+    dark_red: str
+    dark_yellow: str
+    light_red: str
+    black: str
+
+
+class LightCset(NamedTuple):
+    light_blue: str
+    orange: str
+    light_yellow: str
+    pink: str
+    light_cyan: str
+    mint: str
+    pear: str
+    olive: str
+    pale_grey: str
+    black: str
 
 _NAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     'bright': BrightCset('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB', '#000000'),
@@ -1070,7 +1127,7 @@ def tol_cmap_colors(
     'mode' is either 'linear' or 'discrete'.
     For 'rainbow_discrete', 'lut' selects the number of discrete stops (1..23, default 22).
     """
-    if lut is not None and (isinstance(lut, bool) or not isinstance(lut, int)):
+    if lut is not None and type(lut) is not int:
         raise TypeError(f"lut must be an int or None, got {type(lut).__name__}")
     if colormap is None:
         if lut is not None:
@@ -1087,7 +1144,7 @@ def tol_cmap_colors(
         clrs = tuple(_RAINBOW_DISCRETE_COLORS[i] for i in idxs)
         bad = _RAINBOW_DISCRETE_BAD.get(str(lut), _RAINBOW_DISCRETE_DEFAULT_BAD)
         return clrs, bad, 'discrete'
-    if isinstance(colormap, str):
+    if isinstance(cast(object, colormap), str):
         normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
         if normalized in _CMAPS:
             if lut is not None:
@@ -1107,8 +1164,9 @@ def discretemap(colormap: str, hexclrs: Iterable[str]) -> LinearSegmentedColorma
 
     clrs = to_rgba_array(list(hexclrs))
     clrs = np.vstack([clrs[0], clrs, clrs[-1]])
-    cdict: dict[Literal['red', 'green', 'blue'], list[tuple[float, float, float]]] = {}
-    for ki, key in enumerate(('red', 'green', 'blue')):
+    cdict: dict[Literal['red', 'green', 'blue', 'alpha'], Sequence[tuple[float, ...]]] = {}
+    rgb_keys: tuple[Literal['red', 'green', 'blue'], ...] = ('red', 'green', 'blue')
+    for ki, key in enumerate(rgb_keys):
         cdict[key] = [
             (i / (len(clrs) - 2.0), float(clrs[i, ki]), float(clrs[i + 1, ki]))
             for i in range(len(clrs) - 1)

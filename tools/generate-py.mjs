@@ -110,7 +110,8 @@ export function generatePyModule(schemes = loadSchemes().map((x) => x.data), opt
     const clsName = id.replace(/(?:^|-)([a-z])/g, (_, ch) => ch.toUpperCase()) + 'Cset';
     const fields = all.map((c) => c.name);
     const hex = all.map((c) => c.hex);
-    namedCsetDefs.push(`${clsName} = namedtuple('${clsName}', ${pyRepr(fields, 0)})`);
+    const fieldLines = fields.map((f) => `    ${f}: str`).join('\n');
+    namedCsetDefs.push(`class ${clsName}(NamedTuple):\n${fieldLines}`);
     namedCsetEntries.push(`    ${pyRepr(id, 0)}: ${clsName}(${hex.map((h) => pyRepr(h, 0)).join(', ')}),`);
     namedCsetOverloads.push(`@overload\ndef tol_cset(colorset: Literal[${pyRepr(id, 0)}]) -> ${clsName}: ...`);
   }
@@ -185,10 +186,9 @@ export function generatePyModule(schemes = loadSchemes().map((x) => x.data), opt
   return `${PY_HEADER}
 from __future__ import annotations
 
-from collections import namedtuple
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, overload
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast, overload
 
 if TYPE_CHECKING:
     from matplotlib.colors import LinearSegmentedColormap
@@ -214,7 +214,7 @@ OFFICIAL_CSET_NAMES: Final[tuple[str, ...]] = ${pyRepr(officialCsetIds, 0)}
 
 CSET_NAMES: Final[tuple[str, ...]] = ${pyRepr([...officialCsetIds, ...unnamedCsetIds], 0)}
 
-${namedCsetDefs.join('\n')}
+${namedCsetDefs.join('\n\n\n')}
 
 _NAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
 ${namedCsetEntries.join('\n')}
@@ -297,7 +297,7 @@ def tol_cmap_colors(
     'mode' is either 'linear' or 'discrete'.
     For 'rainbow_discrete', 'lut' selects the number of discrete stops (1..23, default 22).
     """
-    if lut is not None and (isinstance(lut, bool) or not isinstance(lut, int)):
+    if lut is not None and type(lut) is not int:
         raise TypeError(f"lut must be an int or None, got {type(lut).__name__}")
     if colormap is None:
         if lut is not None:
@@ -314,7 +314,7 @@ def tol_cmap_colors(
         clrs = tuple(_RAINBOW_DISCRETE_COLORS[i] for i in idxs)
         bad = _RAINBOW_DISCRETE_BAD.get(str(lut), _RAINBOW_DISCRETE_DEFAULT_BAD)
         return clrs, bad, 'discrete'
-    if isinstance(colormap, str):
+    if isinstance(cast(object, colormap), str):
         normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
         if normalized in _CMAPS:
             if lut is not None:
@@ -334,8 +334,9 @@ def discretemap(colormap: str, hexclrs: Iterable[str]) -> LinearSegmentedColorma
 
     clrs = to_rgba_array(list(hexclrs))
     clrs = np.vstack([clrs[0], clrs, clrs[-1]])
-    cdict: dict[Literal['red', 'green', 'blue'], list[tuple[float, float, float]]] = {}
-    for ki, key in enumerate(('red', 'green', 'blue')):
+    cdict: dict[Literal['red', 'green', 'blue', 'alpha'], Sequence[tuple[float, ...]]] = {}
+    rgb_keys: tuple[Literal['red', 'green', 'blue'], ...] = ('red', 'green', 'blue')
+    for ki, key in enumerate(rgb_keys):
         cdict[key] = [
             (i / (len(clrs) - 2.0), float(clrs[i, ki]), float(clrs[i + 1, ki]))
             for i in range(len(clrs) - 1)
