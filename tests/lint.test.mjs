@@ -522,6 +522,82 @@ test('auditPackageExports validates LHS subpath key syntax before auditing RHS t
   });
 });
 
+test('auditPackageExports rejects wildcard RHS targets under non-wildcard LHS subpath keys', () => {
+  withTempRoot((dir) => {
+    mkdirSync(join(dir, 'schema'), { recursive: true });
+    mkdirSync(join(dir, 'dist', 'js'), { recursive: true });
+    writeFileSync(join(dir, 'schema', 'scheme.schema.json'), '{}', 'utf8');
+    writeFileSync(join(dir, 'dist', 'js', 'index.js'), '', 'utf8');
+
+    // Static subpath keys ('.', './js', inline wildcard, nested conditional map, fallback array)
+    const staticKeyWildcardErrors = auditPackageExports(dir, {
+      exports: {
+        '.': './dist/js/*',
+        './js': './dist/js/*',
+        './inline': './dist/js/index-*.js',
+        './nested': {
+          import: {
+            default: './dist/js/*',
+          },
+        },
+        './fallback': ['./dist/js/index.js', './dist/js/*'],
+        './schema/scheme.schema.json': './schema/scheme.schema.json',
+      },
+    });
+    assert.equal(
+      staticKeyWildcardErrors.length,
+      5,
+      `Expected 5 wildcard-on-static-key errors, got: ${JSON.stringify(staticKeyWildcardErrors)}`,
+    );
+    assert.ok(staticKeyWildcardErrors.every((e) => e.includes('requires a wildcard subpath key')));
+
+    // Top-level export sugar (string and pure condition map) routed with subpath '.'
+    const topLevelStringErrors = auditPackageExports(dir, {
+      exports: './dist/js/*',
+    });
+    assert.ok(
+      topLevelStringErrors.some((e) => e.includes('Export "." wildcard target "./dist/js/*" requires a wildcard subpath key')),
+      `Expected top-level string wildcard error, got: ${JSON.stringify(topLevelStringErrors)}`,
+    );
+
+    const topLevelConditionMapErrors = auditPackageExports(dir, {
+      exports: {
+        import: './dist/js/*',
+        default: './dist/js/index.js',
+      },
+    });
+    assert.ok(
+      topLevelConditionMapErrors.some((e) =>
+        e.includes('Export "." wildcard target "./dist/js/*" requires a wildcard subpath key'),
+      ),
+      `Expected top-level condition map wildcard error, got: ${JSON.stringify(topLevelConditionMapErrors)}`,
+    );
+
+    // Root-escape and invalid-segment diagnostics still take precedence over wildcard-key check
+    const precedenceErrors = auditPackageExports(dir, {
+      exports: {
+        './escape': './../outside/*',
+        './encoded': './dist/%2e%2e/*',
+        './schema/scheme.schema.json': './schema/scheme.schema.json',
+      },
+    });
+    assert.equal(precedenceErrors.length, 2, `Expected 2 precedence errors, got: ${JSON.stringify(precedenceErrors)}`);
+    assert.ok(precedenceErrors[0].includes('resolves outside package root'));
+    assert.ok(precedenceErrors[1].includes('contains invalid path segment'));
+
+    // Valid static RHS target under wildcard LHS subpath key remains permitted
+    assert.deepEqual(
+      auditPackageExports(dir, {
+        exports: {
+          './js/*': './dist/js/index.js',
+          './schema/scheme.schema.json': './schema/scheme.schema.json',
+        },
+      }),
+      [],
+    );
+  });
+});
+
 test('tools/lint.mjs CLI executes (never fails open), rejects corrupted fixtures, and handles case/junction paths', () => {
   const passRes = spawnSync(process.execPath, ['tools/lint.mjs'], {
     cwd: repoRoot,
