@@ -19,8 +19,8 @@
       "size_bytes": 14783
     },
     "tol-palettes-godot.zip": {
-      "sha256": "42a3c480184a37667f3e6416636779e394b9b72d475998679723b6e1922e1f68",
-      "size_bytes": 22468
+      "sha256": "cbbfd17ae23418cbea68a8073c38afcfce2f4247d55eecf4f5448022f0ea430c",
+      "size_bytes": 22504
     },
     "tol-palettes-gpl.zip": {
       "sha256": "9d2ff4bd0e6b62e0f0a0d08e608f9db88cda3f21f16f35ea8847382028905ff4",
@@ -31,8 +31,8 @@
       "size_bytes": 27897
     },
     "tol_palettes.py": {
-      "sha256": "7cc728a8c378c39b2f98024677a0c6590130a6b72be98a8e4b98db9d86e2659a",
-      "size_bytes": 32156
+      "sha256": "adfb7eac3b5d83a6cd2d4df87c66fc5760fae0bd67d14f88ee4ca822559615e9",
+      "size_bytes": 32136
     }
   }
 }

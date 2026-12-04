@@ -19,7 +19,7 @@ pip install "tol-palettes[matplotlib]"
 ```
 
 ## Features
-- **Zero required dependencies**: Pure Python standard library (`collections.namedtuple`, `types.MappingProxyType`) for accessing all 22 scheme hex tuples, `SCHEMES`, and `tol_cmap_colors()`.
+- **Zero required dependencies**: Pure Python standard library (`typing.NamedTuple`, `types.MappingProxyType`) for accessing all 22 scheme hex tuples, `SCHEMES`, and `tol_cmap_colors()`.
 - **PEP 561 typed package**: Ships `py.typed` alongside full inline type annotations, `@overload` signatures for `tol_cset()`, `tol_cmap_colors()`, and `tol_cmap()`, and typed `NamedTuple` definitions for all 6 named qualitative sets (`mypy` / `pyright` compatible without `matplotlib` installed).
 - **Immutable data structures**: `SCHEMES` and its nested scheme dictionaries are wrapped in `types.MappingProxyType` (`Final[Mapping[str, Mapping[str, Any]]]`), and colour sequences are immutable `tuple`s.
 - **Version export**: Exposes `tol_palettes.__version__` (included in `__all__`) synchronized with `pyproject.toml`.

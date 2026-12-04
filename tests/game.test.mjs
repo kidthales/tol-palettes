@@ -135,8 +135,18 @@ test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .u
   // Assert release-safe error reporting with explicit fallback returns (no debug-only assert())
   assert.match(gd, /static func _report_error\(msg: String\) -> void:\n\tpush_error\(msg\)\n\tassert\(false, msg\)/);
   assert.doesNotMatch(gd, /^\tassert\((?!false,)/m);
-  assert.match(gd, /_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn PackedColorArray\(\)/);
-  assert.match(gd, /_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn PackedStringArray\(\)/);
+  assert.match(
+    gd,
+    /static func _get_scheme_or_empty\(scheme_id: String\) -> Dictionary:\n\tif not SCHEMES\.has\(scheme_id\):\n\t\t_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn \{\}\n\treturn SCHEMES\[scheme_id\]/,
+  );
+  assert.match(
+    gd,
+    /static func get_colors\(scheme_id: String\) -> PackedColorArray:\n\tvar scheme := _get_scheme_or_empty\(scheme_id\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedColorArray\(\)/,
+  );
+  assert.match(
+    gd,
+    /static func get_hex\(scheme_id: String\) -> PackedStringArray:\n\tvar scheme := _get_scheme_or_empty\(scheme_id\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedStringArray\(\)/,
+  );
   assert.match(gd, /_report_error\("Unknown named colour: " \+ scheme_id \+ "\." \+ color_name\)\n\t\treturn Color\(\)/);
   assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn PackedColorArray\(\)/);
   assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn Color\(\)/);

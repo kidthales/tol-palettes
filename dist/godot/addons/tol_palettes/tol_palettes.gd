@@ -273,25 +273,31 @@ static func _report_error(msg: String) -> void:
 	assert(false, msg)
 
 
-static func get_colors(scheme_id: String) -> PackedColorArray:
+static func _get_scheme_or_empty(scheme_id: String) -> Dictionary:
 	if not SCHEMES.has(scheme_id):
 		_report_error("Unknown palette scheme: " + scheme_id)
+		return {}
+	return SCHEMES[scheme_id]
+
+
+static func get_colors(scheme_id: String) -> PackedColorArray:
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return PackedColorArray()
-	return SCHEMES[scheme_id]["colors"]
+	return scheme["colors"]
 
 
 static func get_hex(scheme_id: String) -> PackedStringArray:
-	if not SCHEMES.has(scheme_id):
-		_report_error("Unknown palette scheme: " + scheme_id)
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return PackedStringArray()
-	return SCHEMES[scheme_id]["hex"]
+	return scheme["hex"]
 
 
 static func get_named(scheme_id: String, color_name: String) -> Color:
-	if not SCHEMES.has(scheme_id):
-		_report_error("Unknown palette scheme: " + scheme_id)
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return Color()
-	var scheme: Dictionary = SCHEMES[scheme_id]
 	if not scheme.has("named") or not scheme["named"].has(color_name):
 		_report_error("Unknown named colour: " + scheme_id + "." + color_name)
 		return Color()
@@ -322,10 +328,9 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 
 
 static func get_bad(scheme_id: String) -> Color:
-	if not SCHEMES.has(scheme_id):
-		_report_error("Unknown palette scheme: " + scheme_id)
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return Color()
-	var scheme: Dictionary = SCHEMES[scheme_id]
 	if not scheme.has("bad"):
 		_report_error("Scheme has no bad-data colour: " + scheme_id)
 		return Color()
@@ -333,10 +338,9 @@ static func get_bad(scheme_id: String) -> Color:
 
 
 static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorArray:
-	if not SCHEMES.has(scheme_id):
-		_report_error("Unknown palette scheme: " + scheme_id)
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return PackedColorArray()
-	var scheme: Dictionary = SCHEMES[scheme_id]
 	if scheme_id == "rainbow-discrete":
 		var length: int = RAINBOW_DISCRETE_LUT.size() if n == -1 else n
 		return get_discrete_rainbow(length)
@@ -356,10 +360,9 @@ static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorAr
 
 
 static func _resolve_interpolation_stops(scheme_id: String, subrange: String = "") -> PackedColorArray:
-	if not SCHEMES.has(scheme_id):
-		_report_error("Unknown palette scheme: " + scheme_id)
+	var scheme := _get_scheme_or_empty(scheme_id)
+	if scheme.is_empty():
 		return PackedColorArray()
-	var scheme: Dictionary = SCHEMES[scheme_id]
 	if scheme["interpolation"] == "none":
 		_report_error("Scheme does not support linear interpolation: " + scheme_id)
 		return PackedColorArray()

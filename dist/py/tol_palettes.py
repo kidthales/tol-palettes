@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast, overload
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, overload
 
 if TYPE_CHECKING:
     from matplotlib.colors import LinearSegmentedColormap
@@ -1144,7 +1144,7 @@ def tol_cmap_colors(
         clrs = tuple(_RAINBOW_DISCRETE_COLORS[i] for i in idxs)
         bad = _RAINBOW_DISCRETE_BAD.get(str(lut), _RAINBOW_DISCRETE_DEFAULT_BAD)
         return clrs, bad, 'discrete'
-    if isinstance(cast(object, colormap), str):
+    if isinstance(colormap, str):
         normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
         if normalized in _CMAPS:
             if lut is not None:

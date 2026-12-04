@@ -206,25 +206,31 @@ static func _report_error(msg: String) -> void:
 \tassert(false, msg)
 
 
-static func get_colors(scheme_id: String) -> PackedColorArray:
+static func _get_scheme_or_empty(scheme_id: String) -> Dictionary:
 \tif not SCHEMES.has(scheme_id):
 \t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn {}
+\treturn SCHEMES[scheme_id]
+
+
+static func get_colors(scheme_id: String) -> PackedColorArray:
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn PackedColorArray()
-\treturn SCHEMES[scheme_id]["colors"]
+\treturn scheme["colors"]
 
 
 static func get_hex(scheme_id: String) -> PackedStringArray:
-\tif not SCHEMES.has(scheme_id):
-\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn PackedStringArray()
-\treturn SCHEMES[scheme_id]["hex"]
+\treturn scheme["hex"]
 
 
 static func get_named(scheme_id: String, color_name: String) -> Color:
-\tif not SCHEMES.has(scheme_id):
-\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn Color()
-\tvar scheme: Dictionary = SCHEMES[scheme_id]
 \tif not scheme.has("named") or not scheme["named"].has(color_name):
 \t\t_report_error("Unknown named colour: " + scheme_id + "." + color_name)
 \t\treturn Color()
@@ -255,10 +261,9 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 
 
 static func get_bad(scheme_id: String) -> Color:
-\tif not SCHEMES.has(scheme_id):
-\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn Color()
-\tvar scheme: Dictionary = SCHEMES[scheme_id]
 \tif not scheme.has("bad"):
 \t\t_report_error("Scheme has no bad-data colour: " + scheme_id)
 \t\treturn Color()
@@ -266,10 +271,9 @@ static func get_bad(scheme_id: String) -> Color:
 
 
 static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorArray:
-\tif not SCHEMES.has(scheme_id):
-\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn PackedColorArray()
-\tvar scheme: Dictionary = SCHEMES[scheme_id]
 \tif scheme_id == "rainbow-discrete":
 \t\tvar length: int = RAINBOW_DISCRETE_LUT.size() if n == -1 else n
 \t\treturn get_discrete_rainbow(length)
@@ -289,10 +293,9 @@ static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorAr
 
 
 static func _resolve_interpolation_stops(scheme_id: String, subrange: String = "") -> PackedColorArray:
-\tif not SCHEMES.has(scheme_id):
-\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
 \t\treturn PackedColorArray()
-\tvar scheme: Dictionary = SCHEMES[scheme_id]
 \tif scheme["interpolation"] == "none":
 \t\t_report_error("Scheme does not support linear interpolation: " + scheme_id)
 \t\treturn PackedColorArray()

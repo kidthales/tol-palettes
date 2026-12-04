@@ -39,6 +39,7 @@
     "dist/sri.json",
     "dist/sri.d.ts",
     "dist/py/tol_palettes.py",
+    "dist/py/py.typed",
     "dist/godot/",
     "dist/gpl/",
     "dist/aseprite/",
