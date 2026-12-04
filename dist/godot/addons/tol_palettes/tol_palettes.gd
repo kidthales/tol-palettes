@@ -332,7 +332,10 @@ static func get_discrete_rainbow(n: int) -> PackedColorArray:
 	if n < 1 or n > RAINBOW_DISCRETE_LUT.size():
 		_report_error("rainbow-discrete length must be in 1..23")
 		return PackedColorArray()
-	var base: PackedColorArray = SCHEMES["rainbow-discrete"]["colors"]
+	var scheme := _get_scheme_or_empty("rainbow-discrete")
+	if scheme.is_empty():
+		return PackedColorArray()
+	var base: PackedColorArray = scheme["colors"]
 	var idxs: Array = RAINBOW_DISCRETE_LUT[n - 1]
 	var out := PackedColorArray()
 	for idx in idxs:
@@ -344,7 +347,9 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 	if n < 1 or n > RAINBOW_DISCRETE_LUT.size():
 		_report_error("rainbow-discrete length must be in 1..23")
 		return Color()
-	var scheme: Dictionary = SCHEMES["rainbow-discrete"]
+	var scheme := _get_scheme_or_empty("rainbow-discrete")
+	if scheme.is_empty():
+		return Color()
 	var key := str(n)
 	if scheme.has("lut_bad") and scheme["lut_bad"].has(key):
 		return scheme["lut_bad"][key]

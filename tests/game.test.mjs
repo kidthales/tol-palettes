@@ -159,8 +159,15 @@ test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .u
     /static func get_hex\(scheme_id: String\) -> PackedStringArray:\n\tvar scheme := _get_scheme_or_empty\(scheme_id\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedStringArray\(\)/,
   );
   assert.match(gd, /_report_error\("Unknown named colour: " \+ scheme_id \+ "\." \+ color_name\)\n\t\treturn Color\(\)/);
-  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn PackedColorArray\(\)/);
-  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn Color\(\)/);
+  assert.match(
+    gd,
+    /static func get_discrete_rainbow\(n: int\) -> PackedColorArray:\n\tif n < 1 or n > RAINBOW_DISCRETE_LUT\.size\(\):\n\t\t_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn PackedColorArray\(\)\n\tvar scheme := _get_scheme_or_empty\("rainbow-discrete"\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedColorArray\(\)\n\tvar base: PackedColorArray = scheme\["colors"\]/,
+  );
+  assert.match(
+    gd,
+    /static func get_discrete_rainbow_bad\(n: int\) -> Color:\n\tif n < 1 or n > RAINBOW_DISCRETE_LUT\.size\(\):\n\t\t_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn Color\(\)\n\tvar scheme := _get_scheme_or_empty\("rainbow-discrete"\)\n\tif scheme\.is_empty\(\):\n\t\treturn Color\(\)/,
+  );
+  assert.doesNotMatch(gd, /SCHEMES\["rainbow-discrete"\]/);
   assert.doesNotMatch(gd, /Unknown Paul Tol scheme:/);
 
   // Assert subranges metadata in rainbow-smooth

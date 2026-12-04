@@ -265,7 +265,10 @@ static func get_discrete_rainbow(n: int) -> PackedColorArray:
 \tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
 \t\t_report_error("rainbow-discrete length must be in 1..23")
 \t\treturn PackedColorArray()
-\tvar base: PackedColorArray = SCHEMES["rainbow-discrete"]["colors"]
+\tvar scheme := _get_scheme_or_empty("rainbow-discrete")
+\tif scheme.is_empty():
+\t\treturn PackedColorArray()
+\tvar base: PackedColorArray = scheme["colors"]
 \tvar idxs: Array = RAINBOW_DISCRETE_LUT[n - 1]
 \tvar out := PackedColorArray()
 \tfor idx in idxs:
@@ -277,7 +280,9 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 \tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
 \t\t_report_error("rainbow-discrete length must be in 1..23")
 \t\treturn Color()
-\tvar scheme: Dictionary = SCHEMES["rainbow-discrete"]
+\tvar scheme := _get_scheme_or_empty("rainbow-discrete")
+\tif scheme.is_empty():
+\t\treturn Color()
 \tvar key := str(n)
 \tif scheme.has("lut_bad") and scheme["lut_bad"].has(key):
 \t\treturn scheme["lut_bad"][key]
