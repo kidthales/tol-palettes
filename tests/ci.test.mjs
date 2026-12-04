@@ -1384,7 +1384,35 @@ test('release.yml locks tag-guard checkout to target tag ref, pins verify and al
   assert.equal(tagGuardJob?.outputs?.sha, '${{ steps.verify-tag.outputs.sha }}');
   const tgVerifyStep = (tagGuardJob?.steps || []).find((s) => s.name === 'Verify release tag matches project metadata versions');
   assert.equal(tgVerifyStep?.id, 'verify-tag');
-  assert.match(tgVerifyStep?.run || '', /echo "sha=\$\(git rev-parse HEAD\)" >> "\$GITHUB_OUTPUT"/);
+  const tgRun = tgVerifyStep?.run || '';
+  const shaEmitLine = 'echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"';
+  const shaEmitIdx = tgRun.indexOf(shaEmitLine);
+  assert.notEqual(shaEmitIdx, -1, 'Expected tag-guard verify-tag step to emit sha to GITHUB_OUTPUT');
+  assert.equal(
+    tgRun.indexOf('GITHUB_OUTPUT'),
+    tgRun.lastIndexOf('GITHUB_OUTPUT'),
+    'Expected tag-guard verify-tag step to write to GITHUB_OUTPUT strictly once',
+  );
+  const lastExitIdx = tgRun.lastIndexOf('exit 1');
+  assert.notEqual(lastExitIdx, -1, 'Expected fail-closed exit 1 checks in tag-guard verify-tag step');
+  assert.ok(
+    shaEmitIdx > lastExitIdx,
+    'Expected tag-guard to emit sha to GITHUB_OUTPUT only after all fail-closed validation checks pass',
+  );
+  for (const checkMarker of [
+    '[[ "$TAG" =~',
+    'package.json',
+    'pyproject.toml',
+    'CITATION.cff',
+    'dist/godot/addons/tol_palettes/plugin.cfg',
+  ]) {
+    const markerIdx = tgRun.indexOf(checkMarker);
+    assert.notEqual(markerIdx, -1, `Expected "${checkMarker}" validation in tag-guard verify-tag step`);
+    assert.ok(
+      markerIdx < shaEmitIdx,
+      `Expected "${checkMarker}" check to execute before emitting sha to GITHUB_OUTPUT`,
+    );
+  }
 
   const notifySteps = releaseDoc?.jobs?.notify?.steps || [];
   assert.equal(notifySteps.length, 1);
