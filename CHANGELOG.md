@@ -5,15 +5,19 @@ All notable changes to `@kidthales/tol-palettes` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0-rc.1] - 2026-12-03
 
 ### Added
 - **PEP 561 Static Typing & Wheel Package Layout (`dist/py/`, `pyproject.toml`)**: Added stdlib type annotations (`from __future__ import annotations`, `Final`, `Mapping`, `NamedTuple`, `@overload`) to `dist/py/tol_palettes.py`, generated `dist/py/py.typed`, and mapped `tol_palettes/__init__.py` + `tol_palettes/py.typed` into wheels via `[tool.hatch.build.targets.wheel.force-include]` (#95).
+- **Godot 4.x Helpers, Deterministic UIDs & Opt-In Headless Verification (`dist/godot/`, `tools/verify-godot.mjs`)**: Added `get_bad()`, `get_discrete_colors()`, `interpolate()`, `sample()`, `lut_bad` lookup, and release-safe `push_error()` fallbacks to `TolPalettes`, minted deterministic 63-bit `uid://` identifiers for `.tres` and `.gd.uid` resources, and added `npm run verify:godot` (#96).
 
 ### Changed
 - **BREAKING — Python Minimum Version `>=3.11` (`pyproject.toml`)**: Raised `requires-python` from `>=3.9` to `>=3.11` and updated trove classifiers to `3.11`–`3.14` (#95).
 - **BREAKING — Strict `lut` Validation (`dist/py/tol_palettes.py`)**: `tol_cmap_colors()` and `tol_cmap()` now raise `TypeError` for `bool`, `int` subclasses, or non-`int` `lut` values and `ValueError` for out-of-range `rainbow_discrete` LUTs (`1..23`) or non-`None` `lut` on non-LUT colormaps (instead of silently defaulting to `22`) (#95).
+- **BREAKING — Deduplicated Godot Addon Layout (`dist/godot/addons/tol_palettes/`)**: Removed duplicate top-level `dist/godot/*.tres` and `dist/godot/tol_palettes.gd` files in favour of the canonical `dist/godot/addons/tol_palettes/` plugin layout (#96).
 - **Immutable `MappingProxyType` Dicts & Pickle-Safe Singleton NamedTuples (`dist/py/tol_palettes.py`)**: Wrapped `SCHEMES` and internal lookup mappings in `types.MappingProxyType` with tuple colour sequences, and pre-defined module-level `NamedTuple` classes/instances for the 6 qualitative sets (`pickle`-safe with zero per-call class allocation) (#95).
+- **Ecosystem API & Migration Guides (`docs/js.md`, `docs/css.md`, `docs/python.md`, `docs/game.md`)**: Documented the frozen `v1.0.0` API surface, discriminated TypeScript types, `./sri` / `./schemes.json` / `./schema/scheme.schema.json` exports, rainbow CSS tokens, Python PEP 561 typing and strict `lut` errors, and deduplicated Godot addon migration (#97).
+- **Version Bump (`1.0.0-rc.1`)**: Synchronized `package.json`, `package-lock.json`, `pyproject.toml` (`1.0.0rc1`, `"Development Status :: 4 - Beta"`), `CITATION.cff` (`2026-12-03`), `dist/godot/addons/tol_palettes/plugin.cfg`, `dist/py/tol_palettes.py`, `dist/sri.json`, `dist/manifest.json`, `dist/SHA256SUMS.txt`, and pinned CDN/SRI documentation references (#97).
 
 ## [1.0.0-beta.1] - 2026-12-01
 

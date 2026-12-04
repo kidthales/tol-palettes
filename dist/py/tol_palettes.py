@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast, overloa
 if TYPE_CHECKING:
     from matplotlib.colors import LinearSegmentedColormap
 
-__version__ = '1.0.0b1'
+__version__ = '1.0.0rc1'
 
 __all__ = [
     '__version__',
