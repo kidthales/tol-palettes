@@ -272,6 +272,8 @@ const RAINBOW_DISCRETE_LUT: Array = [
 	[0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 26, 27, 28],
 ]
 
+const MAX_SAMPLE_COUNT: int = 4096
+
 
 static func _make_read_only_recursive(value: Variant) -> void:
 	if value is Dictionary:
@@ -432,8 +434,8 @@ static func interpolate(scheme_id: String, t: float, subrange: String = "") -> C
 
 
 static func sample(scheme_id: String, count: int, subrange: String = "") -> PackedColorArray:
-	if count < 1:
-		_report_error("Sample count must be >= 1, got " + str(count))
+	if count < 1 or count > MAX_SAMPLE_COUNT:
+		_report_error("Sample count must be in 1.." + str(MAX_SAMPLE_COUNT) + ", got " + str(count))
 		return PackedColorArray()
 	var stops := _resolve_interpolation_stops(scheme_id, subrange)
 	if stops.is_empty():

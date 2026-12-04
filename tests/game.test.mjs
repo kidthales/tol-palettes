@@ -184,8 +184,12 @@ test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .u
   assert.match(gd, /return stops\[lo\]\.lerp\(stops\[hi\], frac\)/);
   assert.match(gd, /static func interpolate\(scheme_id: String, t: float, subrange: String = ""\) -> Color:/);
   assert.match(gd, /if is_nan\(t\) or is_inf\(t\):/);
+  assert.match(gd, /^const MAX_SAMPLE_COUNT: int = 4096$/m);
   assert.match(gd, /static func sample\(scheme_id: String, count: int, subrange: String = ""\) -> PackedColorArray:/);
-  assert.match(gd, /if count < 1:\n\t\t_report_error\("Sample count must be >= 1, got " \+ str\(count\)\)/);
+  assert.match(
+    gd,
+    /if count < 1 or count > MAX_SAMPLE_COUNT:\n\t\t_report_error\("Sample count must be in 1\.\." \+ str\(MAX_SAMPLE_COUNT\) \+ ", got " \+ str\(count\)\)\n\t\treturn PackedColorArray\(\)/,
+  );
 });
 
 test('Godot C++ ResourceUID base-34 codec round-trips and minted addon UIDs are unique and valid', () => {

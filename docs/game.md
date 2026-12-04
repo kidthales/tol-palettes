@@ -66,6 +66,8 @@ var mid_sunset: Color = TolPalettes.interpolate("sunset", 0.5)
 var pu_rd_sample: PackedColorArray = TolPalettes.sample("rainbow-smooth", 16, "rainbow_PuRd")
 ```
 
+> **Sampling Bounds**: `TolPalettes.sample(scheme_id, count, subrange)` accepts `count` in `1..TolPalettes.MAX_SAMPLE_COUNT` (`4096`). Values outside that range report an error via `push_error()` (asserting in debug builds) and return an empty `PackedColorArray()`.
+
 ---
 
 ## Pixel-Art Editors (Aseprite, GIMP, Krita)
