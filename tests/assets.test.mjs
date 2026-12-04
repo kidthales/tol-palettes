@@ -34,12 +34,12 @@ test('dist/assets contains valid zip bundles for Godot, Aseprite, and GPL with L
   // 1. Verify Godot Zip
   const godotBuffer = readFileSync(godotZipPath);
   const godotEntries = parsePkZipEntries(godotBuffer);
-  // Expected: schemes.length .tres + 1 .gd + 1 plugin.cfg + LICENSE + NOTICE
-  const expectedGodotCount = schemes.length + 4;
+  // Expected: schemes.length .tres + 1 .gd + 1 .gd.uid + 1 plugin.cfg + LICENSE + NOTICE
+  const expectedGodotCount = schemes.length + 5;
   assert.equal(
     godotEntries.length,
     expectedGodotCount,
-    `Godot zip must contain exactly ${expectedGodotCount} files (${schemes.length} tres + 1 gd + plugin.cfg + LICENSE + NOTICE)`,
+    `Godot zip must contain exactly ${expectedGodotCount} files (${schemes.length} tres + 1 gd + 1 gd.uid + plugin.cfg + LICENSE + NOTICE)`,
   );
 
   const godotPaths = godotEntries.map((e) => e.path);
@@ -49,8 +49,12 @@ test('dist/assets contains valid zip bundles for Godot, Aseprite, and GPL with L
 
   assert.ok(godotPaths.includes('addons/tol_palettes/plugin.cfg'), 'plugin.cfg must be present in Godot zip');
   assert.ok(godotPaths.includes('addons/tol_palettes/tol_palettes.gd'), 'tol_palettes.gd must be present in Godot zip');
+  assert.ok(godotPaths.includes('addons/tol_palettes/tol_palettes.gd.uid'), 'tol_palettes.gd.uid must be present in Godot zip');
   assert.ok(godotPaths.includes('addons/tol_palettes/LICENSE'), 'LICENSE must be present in Godot zip');
   assert.ok(godotPaths.includes('addons/tol_palettes/NOTICE'), 'NOTICE must be present in Godot zip');
+
+  const gdUidEntry = godotEntries.find((e) => e.path === 'addons/tol_palettes/tol_palettes.gd.uid');
+  assert.match(gdUidEntry.data.toString('utf8'), /^uid:\/\/[a-y0-8]{1,13}\n$/);
 
   const godotLicense = godotEntries.find((e) => e.path === 'addons/tol_palettes/LICENSE');
   assert.equal(godotLicense.data.toString('utf8'), rootLicense);

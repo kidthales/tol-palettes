@@ -49,7 +49,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 `;
 
-function pyRepr(val, indent = 0) {
+function pyRepr(val, indent = 0, opts = {}) {
+  const { wrapMapping = false } = opts;
   const pad = ' '.repeat(indent);
   const innerPad = ' '.repeat(indent + 4);
   if (val === null || val === undefined) return 'None';
@@ -60,16 +61,17 @@ function pyRepr(val, indent = 0) {
     if (val.length === 0) return '()';
     const allPrimitive = val.every((x) => typeof x !== 'object' || x === null);
     if (allPrimitive && val.length <= 12) {
-      return `(${val.map((x) => pyRepr(x, 0)).join(', ')}${val.length === 1 ? ',' : ''})`;
+      return `(${val.map((x) => pyRepr(x, 0, opts)).join(', ')}${val.length === 1 ? ',' : ''})`;
     }
-    const items = val.map((x) => `${innerPad}${pyRepr(x, indent + 4)},`);
+    const items = val.map((x) => `${innerPad}${pyRepr(x, indent + 4, opts)},`);
     return `(\n${items.join('\n')}\n${pad})`;
   }
   if (typeof val === 'object') {
     const keys = Object.keys(val);
-    if (keys.length === 0) return '{}';
-    const entries = keys.map((k) => `${innerPad}${pyRepr(k, 0)}: ${pyRepr(val[k], indent + 4)},`);
-    return `{\n${entries.join('\n')}\n${pad}}`;
+    if (keys.length === 0) return wrapMapping ? 'MappingProxyType({})' : '{}';
+    const entries = keys.map((k) => `${innerPad}${pyRepr(k, 0, opts)}: ${pyRepr(val[k], indent + 4, opts)},`);
+    const dictLiteral = `{\n${entries.join('\n')}\n${pad}}`;
+    return wrapMapping ? `MappingProxyType(${dictLiteral})` : dictLiteral;
   }
   return String(val);
 }
@@ -99,14 +101,19 @@ export function generatePyModule(schemes = loadSchemes().map((x) => x.data), opt
 
   // Official qualitative sets with named fields (colors + extras, matching tol_colors.py 2022.10)
   const officialCsetIds = ['bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light'];
-  const namedCsets = {};
+  const namedCsetDefs = [];
+  const namedCsetEntries = [];
+  const namedCsetOverloads = [];
   for (const id of officialCsetIds) {
     const s = byId[id];
     const all = [...s.colors, ...(s.extras ?? [])];
-    namedCsets[id] = {
-      fields: all.map((c) => c.name),
-      hex: all.map((c) => c.hex),
-    };
+    const clsName = id.replace(/(?:^|-)([a-z])/g, (_, ch) => ch.toUpperCase()) + 'Cset';
+    const fields = all.map((c) => c.name);
+    const hex = all.map((c) => c.hex);
+    const fieldLines = fields.map((f) => `    ${f}: str`).join('\n');
+    namedCsetDefs.push(`class ${clsName}(NamedTuple):\n${fieldLines}`);
+    namedCsetEntries.push(`    ${pyRepr(id, 0)}: ${clsName}(${hex.map((h) => pyRepr(h, 0)).join(', ')}),`);
+    namedCsetOverloads.push(`@overload\ndef tol_cset(colorset: Literal[${pyRepr(id, 0)}]) -> ${clsName}: ...`);
   }
 
   // Site-only discrete sets (values only, no invented names)
@@ -177,7 +184,14 @@ export function generatePyModule(schemes = loadSchemes().map((x) => x.data), opt
   );
 
   return `${PY_HEADER}
-from collections import namedtuple
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, overload
+
+if TYPE_CHECKING:
+    from matplotlib.colors import LinearSegmentedColormap
 
 __version__ = '${version}'
 
@@ -194,17 +208,21 @@ __all__ = [
     'discretemap',
 ]
 
-SCHEMES = ${pyRepr(schemesDict, 0)}
+SCHEMES: Final[Mapping[str, Mapping[str, Any]]] = ${pyRepr(schemesDict, 0, { wrapMapping: true })}
 
-OFFICIAL_CSET_NAMES = ${pyRepr(officialCsetIds, 0)}
+OFFICIAL_CSET_NAMES: Final[tuple[str, ...]] = ${pyRepr(officialCsetIds, 0)}
 
-CSET_NAMES = ${pyRepr([...officialCsetIds, ...unnamedCsetIds], 0)}
+CSET_NAMES: Final[tuple[str, ...]] = ${pyRepr([...officialCsetIds, ...unnamedCsetIds], 0)}
 
-_NAMED_CSETS = ${pyRepr(namedCsets, 0)}
+${namedCsetDefs.join('\n\n\n')}
 
-_UNNAMED_CSETS = ${pyRepr(unnamedCsets, 0)}
+_NAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
+${namedCsetEntries.join('\n')}
+})
 
-OFFICIAL_CMAP_NAMES = (
+_UNNAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = ${pyRepr(unnamedCsets, 0, { wrapMapping: true })}
+
+OFFICIAL_CMAP_NAMES: Final[tuple[str, ...]] = (
     'sunset_discrete', 'sunset', 'nightfall_discrete', 'nightfall',
     'BuRd_discrete', 'BuRd', 'PRGn_discrete', 'PRGn',
     'YlOrBr_discrete', 'YlOrBr', 'WhOrBr', 'iridescent',
@@ -212,23 +230,30 @@ OFFICIAL_CMAP_NAMES = (
     'rainbow_discrete',
 )
 
-_CMAPS = ${pyRepr(cmaps, 0)}
+_CMAPS: Final[Mapping[str, Mapping[str, Any]]] = ${pyRepr(cmaps, 0, { wrapMapping: true })}
 
-_RAINBOW_DISCRETE_COLORS = ${pyRepr(rdColors, 0)}
+_RAINBOW_DISCRETE_COLORS: Final[tuple[str, ...]] = ${pyRepr(rdColors, 0)}
 
-_RAINBOW_DISCRETE_LUT = ${pyRepr(rdLut, 0)}
+_RAINBOW_DISCRETE_LUT: Final[tuple[tuple[int, ...], ...]] = ${pyRepr(rdLut, 0)}
 
-_RAINBOW_DISCRETE_BAD = ${pyRepr(rdLutBad, 0)}
+_RAINBOW_DISCRETE_BAD: Final[Mapping[str, str]] = ${pyRepr(rdLutBad, 0, { wrapMapping: true })}
 
-_RAINBOW_DISCRETE_DEFAULT_BAD = ${pyRepr(rdDefaultBad, 0)}
+_RAINBOW_DISCRETE_DEFAULT_BAD: Final[str] = ${pyRepr(rdDefaultBad, 0)}
 
-CMAP_NAMES = OFFICIAL_CMAP_NAMES + (
+CMAP_NAMES: Final[tuple[str, ...]] = OFFICIAL_CMAP_NAMES + (
     'incandescent', 'incandescent_discrete',
     'banded_12', 'banded_16', 'banded_20',
 )
 
 
-def tol_cset(colorset=None):
+@overload
+def tol_cset(colorset: None = None) -> tuple[str, ...]: ...
+${namedCsetOverloads.join('\n')}
+@overload
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]: ...
+
+
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]:
     """
     Discrete colour sets for qualitative and categorical data.
 
@@ -242,39 +267,64 @@ def tol_cset(colorset=None):
     if colorset is None:
         return OFFICIAL_CSET_NAMES
     if colorset in _NAMED_CSETS:
-        entry = _NAMED_CSETS[colorset]
-        cls_name = colorset.replace('-', '_').title().replace('_', '') + 'Cset'
-        tuple_cls = namedtuple(cls_name, entry['fields'])
-        return tuple_cls(*entry['hex'])
+        return _NAMED_CSETS[colorset]
     if colorset in _UNNAMED_CSETS:
         return _UNNAMED_CSETS[colorset]
     raise ValueError(f"Unknown colorset {colorset!r}. Known sets: {CSET_NAMES}")
 
 
-def tol_cmap_colors(colormap='rainbow_PuRd', lut=None):
+@overload
+def tol_cmap_colors(colormap: None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+
+
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]:
     """
     Return (colors, bad_hex, mode) for an ordered colormap without requiring matplotlib.
 
     'mode' is either 'linear' or 'discrete'.
     For 'rainbow_discrete', 'lut' selects the number of discrete stops (1..23, default 22).
     """
+    if lut is not None and type(lut) is not int:
+        raise TypeError(f"lut must be an int or None, got {type(lut).__name__}")
     if colormap is None:
+        if lut is not None:
+            raise ValueError("lut is only supported for 'rainbow_discrete', got colormap=None")
         return OFFICIAL_CMAP_NAMES
     if colormap == 'rainbow_discrete' or colormap == 'rainbow-discrete':
-        if lut is None or not isinstance(lut, int) or lut < 1 or lut > len(_RAINBOW_DISCRETE_LUT):
+        if lut is None:
             lut = 22
+        elif lut < 1 or lut > len(_RAINBOW_DISCRETE_LUT):
+            raise ValueError(
+                f"lut for 'rainbow_discrete' must be between 1 and {len(_RAINBOW_DISCRETE_LUT)}, got {lut}"
+            )
         idxs = _RAINBOW_DISCRETE_LUT[lut - 1]
         clrs = tuple(_RAINBOW_DISCRETE_COLORS[i] for i in idxs)
         bad = _RAINBOW_DISCRETE_BAD.get(str(lut), _RAINBOW_DISCRETE_DEFAULT_BAD)
         return clrs, bad, 'discrete'
-    normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
-    if normalized in _CMAPS:
-        entry = _CMAPS[normalized]
-        return entry['colors'], entry['bad'], entry['mode']
+    if isinstance(colormap, str):
+        normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
+        if normalized in _CMAPS:
+            if lut is not None:
+                raise ValueError(f"lut is only supported for 'rainbow_discrete', got {colormap!r}")
+            entry = _CMAPS[normalized]
+            return entry['colors'], entry['bad'], entry['mode']
     raise ValueError(f"Unknown colormap {colormap!r}. Known colormaps: {CMAP_NAMES}")
 
 
-def discretemap(colormap, hexclrs):
+def discretemap(colormap: str, hexclrs: Iterable[str]) -> LinearSegmentedColormap:
     """
     Produce a matplotlib colormap from a list of discrete colours without interpolation.
     Requires matplotlib and numpy.
@@ -284,8 +334,9 @@ def discretemap(colormap, hexclrs):
 
     clrs = to_rgba_array(list(hexclrs))
     clrs = np.vstack([clrs[0], clrs, clrs[-1]])
-    cdict = {}
-    for ki, key in enumerate(('red', 'green', 'blue')):
+    cdict: dict[Literal['red', 'green', 'blue', 'alpha'], Sequence[tuple[float, ...]]] = {}
+    rgb_keys: tuple[Literal['red', 'green', 'blue'], ...] = ('red', 'green', 'blue')
+    for ki, key in enumerate(rgb_keys):
         cdict[key] = [
             (i / (len(clrs) - 2.0), float(clrs[i, ki]), float(clrs[i + 1, ki]))
             for i in range(len(clrs) - 1)
@@ -293,17 +344,33 @@ def discretemap(colormap, hexclrs):
     return LinearSegmentedColormap(colormap, cdict)
 
 
-def tol_cmap(colormap=None, lut=None):
+@overload
+def tol_cmap(colormap: None = None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap(colormap: str, lut: int | None = None) -> LinearSegmentedColormap: ...
+@overload
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap: ...
+
+
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap:
     """
     Return a matplotlib colormap for ordered data (continuous or discrete).
     When 'colormap' is None, returns 'OFFICIAL_CMAP_NAMES'.
     Requires matplotlib (imported lazily).
     """
     if colormap is None:
+        if lut is not None:
+            tol_cmap_colors(None, lut=lut)
         return OFFICIAL_CMAP_NAMES
+    clrs, bad, mode = tol_cmap_colors(colormap, lut=lut)
     from matplotlib.colors import LinearSegmentedColormap
 
-    clrs, bad, mode = tol_cmap_colors(colormap, lut=lut)
     if mode == 'discrete':
         cmap = discretemap(colormap, clrs)
     else:
@@ -319,13 +386,16 @@ export function generatePy(opts = {}) {
   const pyDir = join(targetDist, 'py');
   rmSync(pyDir, { recursive: true, force: true });
   mkdirSync(pyDir, { recursive: true });
-  writeFileSync(join(pyDir, 'tol_palettes.py'), generatePyModule(schemes, opts));
-  return { pyDir, filePath: join(pyDir, 'tol_palettes.py') };
+  const filePath = join(pyDir, 'tol_palettes.py');
+  const pyTypedPath = join(pyDir, 'py.typed');
+  writeFileSync(filePath, generatePyModule(schemes, opts));
+  writeFileSync(pyTypedPath, '');
+  return { pyDir, filePath, pyTypedPath };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const cliOutDir = parseCliOutDir();
   const opts = cliOutDir ? { outDir: cliOutDir } : {};
   generatePy(opts);
-  console.log('Wrote dist/py/tol_palettes.py.');
+  console.log('Wrote dist/py/tol_palettes.py and dist/py/py.typed.');
 }

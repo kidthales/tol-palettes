@@ -113,7 +113,7 @@ For web consumers, subresource integrity (SRI) hashes are published in `dist/sri
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-beta.1/dist/css/tol.css"
+  href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-rc.1/dist/css/tol.css"
   integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X"
   crossorigin="anonymous"
 />

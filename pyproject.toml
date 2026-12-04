@@ -4,10 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tol-palettes"
-version = "1.0.0b1"
+version = "1.0.0rc1"
 description = "Paul Tol colour scheme data and generators for accessible, colorblind-safe palettes."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "BSD-3-Clause"
 license-files = ["LICENSE", "NOTICE"]
 authors = [
@@ -30,8 +30,6 @@ classifiers = [
     "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -53,14 +51,17 @@ Changelog = "https://github.com/kidthales/tol-palettes/blob/main/CHANGELOG.md"
 exclude = [
     "!/dist",
     "!/dist/py/tol_palettes.py",
+    "!/dist/py/py.typed",
 ]
 
 [tool.hatch.build.targets.wheel.force-include]
-"dist/py/tol_palettes.py" = "tol_palettes.py"
+"dist/py/tol_palettes.py" = "tol_palettes/__init__.py"
+"dist/py/py.typed" = "tol_palettes/py.typed"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "dist/py/tol_palettes.py",
+    "dist/py/py.typed",
     "README.md",
     "LICENSE",
     "NOTICE",

@@ -1,4 +1,4 @@
-[gd_resource type="ColorPalette" format=3]
+[gd_resource type="ColorPalette" format=3 uid="uid://djx8gc3chyfln"]
 
 ; Colour values from Paul Tol's colour schemes (https://sronpersonalpages.nl/~pault/),
 ; with the 3-clause BSD notice for values derived from tol_colors.py. See NOTICE.

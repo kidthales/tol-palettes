@@ -29,6 +29,7 @@ test('npm pack --dry-run enforces size budgets and excludes dev/CI files', () =>
   assert.ok(paths.includes('dist/json/schemes.json'), 'dist/json/schemes.json must be included');
   assert.ok(paths.includes('dist/json/schemes.d.ts'), 'dist/json/schemes.d.ts must be included');
   assert.ok(paths.includes('dist/py/tol_palettes.py'), 'dist/py/tol_palettes.py must be included');
+  assert.ok(paths.includes('dist/py/py.typed'), 'dist/py/py.typed must be included');
   assert.ok(paths.includes('schema/scheme.schema.json'), 'schema/scheme.schema.json must be included');
 
   for (const p of paths) {

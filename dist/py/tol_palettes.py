@@ -36,9 +36,16 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
-from collections import namedtuple
+from __future__ import annotations
 
-__version__ = '1.0.0b1'
+from collections.abc import Iterable, Mapping, Sequence
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, overload
+
+if TYPE_CHECKING:
+    from matplotlib.colors import LinearSegmentedColormap
+
+__version__ = '1.0.0rc1'
 
 __all__ = [
     '__version__',
@@ -53,15 +60,15 @@ __all__ = [
     'discretemap',
 ]
 
-SCHEMES = {
-    'banded-12': {
+SCHEMES: Final[Mapping[str, Mapping[str, Any]]] = MappingProxyType({
+    'banded-12': MappingProxyType({
         'id': 'banded-12',
         'kind': 'sequential',
         'colors': ('#D2D1E2', '#C1A7C4', '#AD7BA4', '#93C7EC', '#6DA1D6', '#3E79BD', '#B8D29E', '#7BB47D', '#2C925B', '#F4A937', '#EB7121', '#D9070D'),
         'bad': '#FFFFFF',
         'interpolation': 'none',
-    },
-    'banded-16': {
+    }),
+    'banded-16': MappingProxyType({
         'id': 'banded-16',
         'kind': 'sequential',
         'colors': (
@@ -84,8 +91,8 @@ SCHEMES = {
         ),
         'bad': '#FFFFFF',
         'interpolation': 'none',
-    },
-    'banded-20': {
+    }),
+    'banded-20': MappingProxyType({
         'id': 'banded-20',
         'kind': 'sequential',
         'colors': (
@@ -112,28 +119,28 @@ SCHEMES = {
         ),
         'bad': '#FFFFFF',
         'interpolation': 'none',
-    },
-    'bright': {
+    }),
+    'bright': MappingProxyType({
         'id': 'bright',
         'kind': 'qualitative',
         'colors': ('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB'),
         'extras': ('#000000',),
         'interpolation': 'none',
-    },
-    'burd': {
+    }),
+    'burd': MappingProxyType({
         'id': 'burd',
         'kind': 'diverging',
         'colors': ('#2166AC', '#4393C3', '#92C5DE', '#D1E5F0', '#F7F7F7', '#FDDBC7', '#F4A582', '#D6604D', '#B2182B'),
         'bad': '#FFEE99',
         'interpolation': 'either',
-    },
-    'dark': {
+    }),
+    'dark': MappingProxyType({
         'id': 'dark',
         'kind': 'qualitative',
         'colors': ('#4477BB', '#CC4466', '#228833', '#2255AA', '#993366', '#006644', '#117788', '#882288', '#BB4488', '#775500', '#444444'),
         'interpolation': 'none',
-    },
-    'groundcover': {
+    }),
+    'groundcover': MappingProxyType({
         'id': 'groundcover',
         'kind': 'special',
         'colors': (
@@ -153,22 +160,22 @@ SCHEMES = {
             '#BB0011',
         ),
         'interpolation': 'none',
-    },
-    'high-contrast': {
+    }),
+    'high-contrast': MappingProxyType({
         'id': 'high-contrast',
         'kind': 'qualitative',
         'colors': ('#004488', '#DDAA33', '#BB5566'),
         'extras': ('#000000',),
         'interpolation': 'none',
-    },
-    'incandescent': {
+    }),
+    'incandescent': MappingProxyType({
         'id': 'incandescent',
         'kind': 'sequential',
         'colors': ('#CEFFFF', '#C6F7D6', '#A2F49B', '#BBE453', '#D5CE04', '#E7B503', '#F19903', '#F6790B', '#F94902', '#E40515', '#A80003'),
         'bad': '#888888',
         'interpolation': 'linear',
-    },
-    'iridescent': {
+    }),
+    'iridescent': MappingProxyType({
         'id': 'iridescent',
         'kind': 'sequential',
         'colors': (
@@ -198,30 +205,30 @@ SCHEMES = {
         ),
         'bad': '#999999',
         'interpolation': 'linear',
-    },
-    'light': {
+    }),
+    'light': MappingProxyType({
         'id': 'light',
         'kind': 'qualitative',
         'colors': ('#77AADD', '#EE8866', '#EEDD88', '#FFAABB', '#99DDFF', '#44BB99', '#BBCC33', '#AAAA00', '#DDDDDD'),
         'extras': ('#000000',),
         'interpolation': 'none',
-    },
-    'medium-contrast': {
+    }),
+    'medium-contrast': MappingProxyType({
         'id': 'medium-contrast',
         'kind': 'qualitative',
         'colors': ('#6699CC', '#004488', '#EECC66', '#994455', '#997700', '#EE99AA'),
         'extras': ('#000000',),
         'interpolation': 'none',
-    },
-    'muted': {
+    }),
+    'muted': MappingProxyType({
         'id': 'muted',
         'kind': 'qualitative',
         'colors': ('#CC6677', '#332288', '#DDCC77', '#117733', '#88CCEE', '#882255', '#44AA99', '#999933', '#AA4499'),
         'extras': ('#DDDDDD', '#000000'),
         'bad': '#DDDDDD',
         'interpolation': 'none',
-    },
-    'nightfall': {
+    }),
+    'nightfall': MappingProxyType({
         'id': 'nightfall',
         'kind': 'diverging',
         'colors': (
@@ -245,21 +252,21 @@ SCHEMES = {
         ),
         'bad': '#FFFFFF',
         'interpolation': 'either',
-    },
-    'pale': {
+    }),
+    'pale': MappingProxyType({
         'id': 'pale',
         'kind': 'qualitative',
         'colors': ('#AACCEE', '#CCEEFF', '#BBDDBB', '#EEEEBB', '#FFBBCC', '#EEBBDD', '#DDDDDD'),
         'interpolation': 'none',
-    },
-    'prgn': {
+    }),
+    'prgn': MappingProxyType({
         'id': 'prgn',
         'kind': 'diverging',
         'colors': ('#762A83', '#9970AB', '#C2A5CF', '#E7D4E8', '#F7F7F7', '#D9F0D3', '#ACD39E', '#5AAE61', '#1B7837'),
         'bad': '#FFEE99',
         'interpolation': 'either',
-    },
-    'rainbow-discrete': {
+    }),
+    'rainbow-discrete': MappingProxyType({
         'id': 'rainbow-discrete',
         'kind': 'sequential',
         'colors': (
@@ -295,8 +302,8 @@ SCHEMES = {
         ),
         'bad': '#FFFFFF',
         'interpolation': 'none',
-    },
-    'rainbow-smooth': {
+    }),
+    'rainbow-smooth': MappingProxyType({
         'id': 'rainbow-smooth',
         'kind': 'sequential',
         'colors': (
@@ -337,69 +344,116 @@ SCHEMES = {
         ),
         'bad': '#666666',
         'interpolation': 'linear',
-    },
-    'sunset': {
+    }),
+    'sunset': MappingProxyType({
         'id': 'sunset',
         'kind': 'diverging',
         'colors': ('#364B9A', '#4A7BB7', '#6EA6CD', '#98CAE1', '#C2E4EF', '#EAECCC', '#FEDA8B', '#FDB366', '#F67E4B', '#DD3D2D', '#A50026'),
         'bad': '#FFFFFF',
         'interpolation': 'either',
-    },
-    'vibrant': {
+    }),
+    'vibrant': MappingProxyType({
         'id': 'vibrant',
         'kind': 'qualitative',
         'colors': ('#EE7733', '#0077BB', '#33BBEE', '#EE3377', '#CC3311', '#009988', '#BBBBBB'),
         'extras': ('#000000',),
         'interpolation': 'none',
-    },
-    'whorbr': {
+    }),
+    'whorbr': MappingProxyType({
         'id': 'whorbr',
         'kind': 'sequential',
         'colors': ('#FFFFFF', '#FFF7BC', '#FEE391', '#FEC44F', '#FB9A29', '#EC7014', '#CC4C02', '#993404', '#662506'),
         'bad': '#888888',
         'interpolation': 'linear',
-    },
-    'ylorbr': {
+    }),
+    'ylorbr': MappingProxyType({
         'id': 'ylorbr',
         'kind': 'sequential',
         'colors': ('#FFFFE5', '#FFF7BC', '#FEE391', '#FEC44F', '#FB9A29', '#EC7014', '#CC4C02', '#993404', '#662506'),
         'bad': '#888888',
         'interpolation': 'either',
-    },
-}
+    }),
+})
 
-OFFICIAL_CSET_NAMES = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light')
+OFFICIAL_CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light')
 
-CSET_NAMES = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light', 'dark', 'pale', 'groundcover')
+CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light', 'dark', 'pale', 'groundcover')
 
-_NAMED_CSETS = {
-    'bright': {
-        'fields': ('blue', 'red', 'green', 'yellow', 'cyan', 'purple', 'grey', 'black'),
-        'hex': ('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB', '#000000'),
-    },
-    'high-contrast': {
-        'fields': ('blue', 'yellow', 'red', 'black'),
-        'hex': ('#004488', '#DDAA33', '#BB5566', '#000000'),
-    },
-    'vibrant': {
-        'fields': ('orange', 'blue', 'cyan', 'magenta', 'red', 'teal', 'grey', 'black'),
-        'hex': ('#EE7733', '#0077BB', '#33BBEE', '#EE3377', '#CC3311', '#009988', '#BBBBBB', '#000000'),
-    },
-    'muted': {
-        'fields': ('rose', 'indigo', 'sand', 'green', 'cyan', 'wine', 'teal', 'olive', 'purple', 'pale_grey', 'black'),
-        'hex': ('#CC6677', '#332288', '#DDCC77', '#117733', '#88CCEE', '#882255', '#44AA99', '#999933', '#AA4499', '#DDDDDD', '#000000'),
-    },
-    'medium-contrast': {
-        'fields': ('light_blue', 'dark_blue', 'light_yellow', 'dark_red', 'dark_yellow', 'light_red', 'black'),
-        'hex': ('#6699CC', '#004488', '#EECC66', '#994455', '#997700', '#EE99AA', '#000000'),
-    },
-    'light': {
-        'fields': ('light_blue', 'orange', 'light_yellow', 'pink', 'light_cyan', 'mint', 'pear', 'olive', 'pale_grey', 'black'),
-        'hex': ('#77AADD', '#EE8866', '#EEDD88', '#FFAABB', '#99DDFF', '#44BB99', '#BBCC33', '#AAAA00', '#DDDDDD', '#000000'),
-    },
-}
+class BrightCset(NamedTuple):
+    blue: str
+    red: str
+    green: str
+    yellow: str
+    cyan: str
+    purple: str
+    grey: str
+    black: str
 
-_UNNAMED_CSETS = {
+
+class HighContrastCset(NamedTuple):
+    blue: str
+    yellow: str
+    red: str
+    black: str
+
+
+class VibrantCset(NamedTuple):
+    orange: str
+    blue: str
+    cyan: str
+    magenta: str
+    red: str
+    teal: str
+    grey: str
+    black: str
+
+
+class MutedCset(NamedTuple):
+    rose: str
+    indigo: str
+    sand: str
+    green: str
+    cyan: str
+    wine: str
+    teal: str
+    olive: str
+    purple: str
+    pale_grey: str
+    black: str
+
+
+class MediumContrastCset(NamedTuple):
+    light_blue: str
+    dark_blue: str
+    light_yellow: str
+    dark_red: str
+    dark_yellow: str
+    light_red: str
+    black: str
+
+
+class LightCset(NamedTuple):
+    light_blue: str
+    orange: str
+    light_yellow: str
+    pink: str
+    light_cyan: str
+    mint: str
+    pear: str
+    olive: str
+    pale_grey: str
+    black: str
+
+_NAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
+    'bright': BrightCset('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB', '#000000'),
+    'high-contrast': HighContrastCset('#004488', '#DDAA33', '#BB5566', '#000000'),
+    'vibrant': VibrantCset('#EE7733', '#0077BB', '#33BBEE', '#EE3377', '#CC3311', '#009988', '#BBBBBB', '#000000'),
+    'muted': MutedCset('#CC6677', '#332288', '#DDCC77', '#117733', '#88CCEE', '#882255', '#44AA99', '#999933', '#AA4499', '#DDDDDD', '#000000'),
+    'medium-contrast': MediumContrastCset('#6699CC', '#004488', '#EECC66', '#994455', '#997700', '#EE99AA', '#000000'),
+    'light': LightCset('#77AADD', '#EE8866', '#EEDD88', '#FFAABB', '#99DDFF', '#44BB99', '#BBCC33', '#AAAA00', '#DDDDDD', '#000000'),
+})
+
+_UNNAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     'dark': ('#4477BB', '#CC4466', '#228833', '#2255AA', '#993366', '#006644', '#117788', '#882288', '#BB4488', '#775500', '#444444'),
     'pale': ('#AACCEE', '#CCEEFF', '#BBDDBB', '#EEEEBB', '#FFBBCC', '#EEBBDD', '#DDDDDD'),
     'groundcover': (
@@ -418,9 +472,9 @@ _UNNAMED_CSETS = {
         '#FFEE88',
         '#BB0011',
     ),
-}
+})
 
-OFFICIAL_CMAP_NAMES = (
+OFFICIAL_CMAP_NAMES: Final[tuple[str, ...]] = (
     'sunset_discrete', 'sunset', 'nightfall_discrete', 'nightfall',
     'BuRd_discrete', 'BuRd', 'PRGn_discrete', 'PRGn',
     'YlOrBr_discrete', 'YlOrBr', 'WhOrBr', 'iridescent',
@@ -428,23 +482,23 @@ OFFICIAL_CMAP_NAMES = (
     'rainbow_discrete',
 )
 
-_CMAPS = {
-    'sunset_discrete': {
+_CMAPS: Final[Mapping[str, Mapping[str, Any]]] = MappingProxyType({
+    'sunset_discrete': MappingProxyType({
         'colors': ('#364B9A', '#4A7BB7', '#6EA6CD', '#98CAE1', '#C2E4EF', '#EAECCC', '#FEDA8B', '#FDB366', '#F67E4B', '#DD3D2D', '#A50026'),
         'bad': '#FFFFFF',
         'mode': 'discrete',
-    },
-    'sunset': {
+    }),
+    'sunset': MappingProxyType({
         'colors': ('#364B9A', '#4A7BB7', '#6EA6CD', '#98CAE1', '#C2E4EF', '#EAECCC', '#FEDA8B', '#FDB366', '#F67E4B', '#DD3D2D', '#A50026'),
         'bad': '#FFFFFF',
         'mode': 'linear',
-    },
-    'nightfall_discrete': {
+    }),
+    'nightfall_discrete': MappingProxyType({
         'colors': ('#125A56', '#238F9D', '#60BCE9', '#C6DBED', '#ECEADA', '#F9D576', '#FD9A44', '#E94C1F', '#A01813'),
         'bad': '#FFFFFF',
         'mode': 'discrete',
-    },
-    'nightfall': {
+    }),
+    'nightfall': MappingProxyType({
         'colors': (
             '#125A56',
             '#00767B',
@@ -466,43 +520,43 @@ _CMAPS = {
         ),
         'bad': '#FFFFFF',
         'mode': 'linear',
-    },
-    'BuRd_discrete': {
+    }),
+    'BuRd_discrete': MappingProxyType({
         'colors': ('#2166AC', '#4393C3', '#92C5DE', '#D1E5F0', '#F7F7F7', '#FDDBC7', '#F4A582', '#D6604D', '#B2182B'),
         'bad': '#FFEE99',
         'mode': 'discrete',
-    },
-    'BuRd': {
+    }),
+    'BuRd': MappingProxyType({
         'colors': ('#2166AC', '#4393C3', '#92C5DE', '#D1E5F0', '#F7F7F7', '#FDDBC7', '#F4A582', '#D6604D', '#B2182B'),
         'bad': '#FFEE99',
         'mode': 'linear',
-    },
-    'PRGn_discrete': {
+    }),
+    'PRGn_discrete': MappingProxyType({
         'colors': ('#762A83', '#9970AB', '#C2A5CF', '#E7D4E8', '#F7F7F7', '#D9F0D3', '#ACD39E', '#5AAE61', '#1B7837'),
         'bad': '#FFEE99',
         'mode': 'discrete',
-    },
-    'PRGn': {
+    }),
+    'PRGn': MappingProxyType({
         'colors': ('#762A83', '#9970AB', '#C2A5CF', '#E7D4E8', '#F7F7F7', '#D9F0D3', '#ACD39E', '#5AAE61', '#1B7837'),
         'bad': '#FFEE99',
         'mode': 'linear',
-    },
-    'YlOrBr_discrete': {
+    }),
+    'YlOrBr_discrete': MappingProxyType({
         'colors': ('#FFFFE5', '#FFF7BC', '#FEE391', '#FEC44F', '#FB9A29', '#EC7014', '#CC4C02', '#993404', '#662506'),
         'bad': '#888888',
         'mode': 'discrete',
-    },
-    'YlOrBr': {
+    }),
+    'YlOrBr': MappingProxyType({
         'colors': ('#FFFFE5', '#FFF7BC', '#FEE391', '#FEC44F', '#FB9A29', '#EC7014', '#CC4C02', '#993404', '#662506'),
         'bad': '#888888',
         'mode': 'linear',
-    },
-    'WhOrBr': {
+    }),
+    'WhOrBr': MappingProxyType({
         'colors': ('#FFFFFF', '#FFF7BC', '#FEE391', '#FEC44F', '#FB9A29', '#EC7014', '#CC4C02', '#993404', '#662506'),
         'bad': '#888888',
         'mode': 'linear',
-    },
-    'iridescent': {
+    }),
+    'iridescent': MappingProxyType({
         'colors': (
             '#FEFBE9',
             '#FCF7D5',
@@ -530,8 +584,8 @@ _CMAPS = {
         ),
         'bad': '#999999',
         'mode': 'linear',
-    },
-    'rainbow_WhRd': {
+    }),
+    'rainbow_WhRd': MappingProxyType({
         'colors': (
             '#E8ECFB',
             '#DDD8EF',
@@ -566,8 +620,8 @@ _CMAPS = {
         ),
         'bad': '#666666',
         'mode': 'linear',
-    },
-    'rainbow_WhBr': {
+    }),
+    'rainbow_WhBr': MappingProxyType({
         'colors': (
             '#E8ECFB',
             '#DDD8EF',
@@ -606,8 +660,8 @@ _CMAPS = {
         ),
         'bad': '#666666',
         'mode': 'linear',
-    },
-    'rainbow_PuRd': {
+    }),
+    'rainbow_PuRd': MappingProxyType({
         'colors': (
             '#6F4C9B',
             '#6059A9',
@@ -634,8 +688,8 @@ _CMAPS = {
         ),
         'bad': '#FFFFFF',
         'mode': 'linear',
-    },
-    'rainbow_PuBr': {
+    }),
+    'rainbow_PuBr': MappingProxyType({
         'colors': (
             '#6F4C9B',
             '#6059A9',
@@ -666,23 +720,23 @@ _CMAPS = {
         ),
         'bad': '#FFFFFF',
         'mode': 'linear',
-    },
-    'incandescent': {
+    }),
+    'incandescent': MappingProxyType({
         'colors': ('#CEFFFF', '#C6F7D6', '#A2F49B', '#BBE453', '#D5CE04', '#E7B503', '#F19903', '#F6790B', '#F94902', '#E40515', '#A80003'),
         'bad': '#888888',
         'mode': 'linear',
-    },
-    'incandescent_discrete': {
+    }),
+    'incandescent_discrete': MappingProxyType({
         'colors': ('#CEFFFF', '#C6F7D6', '#A2F49B', '#BBE453', '#D5CE04', '#E7B503', '#F19903', '#F6790B', '#F94902', '#E40515', '#A80003'),
         'bad': '#888888',
         'mode': 'discrete',
-    },
-    'banded_12': {
+    }),
+    'banded_12': MappingProxyType({
         'colors': ('#D2D1E2', '#C1A7C4', '#AD7BA4', '#93C7EC', '#6DA1D6', '#3E79BD', '#B8D29E', '#7BB47D', '#2C925B', '#F4A937', '#EB7121', '#D9070D'),
         'bad': '#FFFFFF',
         'mode': 'discrete',
-    },
-    'banded_16': {
+    }),
+    'banded_16': MappingProxyType({
         'colors': (
             '#D2D1E2',
             '#C5B3CC',
@@ -703,8 +757,8 @@ _CMAPS = {
         ),
         'bad': '#FFFFFF',
         'mode': 'discrete',
-    },
-    'banded_20': {
+    }),
+    'banded_20': MappingProxyType({
         'colors': (
             '#D2D1E2',
             '#C8B9D1',
@@ -729,10 +783,10 @@ _CMAPS = {
         ),
         'bad': '#FFFFFF',
         'mode': 'discrete',
-    },
-}
+    }),
+})
 
-_RAINBOW_DISCRETE_COLORS = (
+_RAINBOW_DISCRETE_COLORS: Final[tuple[str, ...]] = (
     '#E8ECFB',
     '#D9CCE3',
     '#D1BBD7',
@@ -764,7 +818,7 @@ _RAINBOW_DISCRETE_COLORS = (
     '#42150A',
 )
 
-_RAINBOW_DISCRETE_LUT = (
+_RAINBOW_DISCRETE_LUT: Final[tuple[tuple[int, ...], ...]] = (
     (9,),
     (9, 25),
     (9, 17, 25),
@@ -999,19 +1053,37 @@ _RAINBOW_DISCRETE_LUT = (
     ),
 )
 
-_RAINBOW_DISCRETE_BAD = {
+_RAINBOW_DISCRETE_BAD: Final[Mapping[str, str]] = MappingProxyType({
     '23': '#777777',
-}
+})
 
-_RAINBOW_DISCRETE_DEFAULT_BAD = '#FFFFFF'
+_RAINBOW_DISCRETE_DEFAULT_BAD: Final[str] = '#FFFFFF'
 
-CMAP_NAMES = OFFICIAL_CMAP_NAMES + (
+CMAP_NAMES: Final[tuple[str, ...]] = OFFICIAL_CMAP_NAMES + (
     'incandescent', 'incandescent_discrete',
     'banded_12', 'banded_16', 'banded_20',
 )
 
 
-def tol_cset(colorset=None):
+@overload
+def tol_cset(colorset: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cset(colorset: Literal['bright']) -> BrightCset: ...
+@overload
+def tol_cset(colorset: Literal['high-contrast']) -> HighContrastCset: ...
+@overload
+def tol_cset(colorset: Literal['vibrant']) -> VibrantCset: ...
+@overload
+def tol_cset(colorset: Literal['muted']) -> MutedCset: ...
+@overload
+def tol_cset(colorset: Literal['medium-contrast']) -> MediumContrastCset: ...
+@overload
+def tol_cset(colorset: Literal['light']) -> LightCset: ...
+@overload
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]: ...
+
+
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]:
     """
     Discrete colour sets for qualitative and categorical data.
 
@@ -1025,39 +1097,64 @@ def tol_cset(colorset=None):
     if colorset is None:
         return OFFICIAL_CSET_NAMES
     if colorset in _NAMED_CSETS:
-        entry = _NAMED_CSETS[colorset]
-        cls_name = colorset.replace('-', '_').title().replace('_', '') + 'Cset'
-        tuple_cls = namedtuple(cls_name, entry['fields'])
-        return tuple_cls(*entry['hex'])
+        return _NAMED_CSETS[colorset]
     if colorset in _UNNAMED_CSETS:
         return _UNNAMED_CSETS[colorset]
     raise ValueError(f"Unknown colorset {colorset!r}. Known sets: {CSET_NAMES}")
 
 
-def tol_cmap_colors(colormap='rainbow_PuRd', lut=None):
+@overload
+def tol_cmap_colors(colormap: None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+
+
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]:
     """
     Return (colors, bad_hex, mode) for an ordered colormap without requiring matplotlib.
 
     'mode' is either 'linear' or 'discrete'.
     For 'rainbow_discrete', 'lut' selects the number of discrete stops (1..23, default 22).
     """
+    if lut is not None and type(lut) is not int:
+        raise TypeError(f"lut must be an int or None, got {type(lut).__name__}")
     if colormap is None:
+        if lut is not None:
+            raise ValueError("lut is only supported for 'rainbow_discrete', got colormap=None")
         return OFFICIAL_CMAP_NAMES
     if colormap == 'rainbow_discrete' or colormap == 'rainbow-discrete':
-        if lut is None or not isinstance(lut, int) or lut < 1 or lut > len(_RAINBOW_DISCRETE_LUT):
+        if lut is None:
             lut = 22
+        elif lut < 1 or lut > len(_RAINBOW_DISCRETE_LUT):
+            raise ValueError(
+                f"lut for 'rainbow_discrete' must be between 1 and {len(_RAINBOW_DISCRETE_LUT)}, got {lut}"
+            )
         idxs = _RAINBOW_DISCRETE_LUT[lut - 1]
         clrs = tuple(_RAINBOW_DISCRETE_COLORS[i] for i in idxs)
         bad = _RAINBOW_DISCRETE_BAD.get(str(lut), _RAINBOW_DISCRETE_DEFAULT_BAD)
         return clrs, bad, 'discrete'
-    normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
-    if normalized in _CMAPS:
-        entry = _CMAPS[normalized]
-        return entry['colors'], entry['bad'], entry['mode']
+    if isinstance(colormap, str):
+        normalized = colormap.replace('-', '_') if colormap not in _CMAPS else colormap
+        if normalized in _CMAPS:
+            if lut is not None:
+                raise ValueError(f"lut is only supported for 'rainbow_discrete', got {colormap!r}")
+            entry = _CMAPS[normalized]
+            return entry['colors'], entry['bad'], entry['mode']
     raise ValueError(f"Unknown colormap {colormap!r}. Known colormaps: {CMAP_NAMES}")
 
 
-def discretemap(colormap, hexclrs):
+def discretemap(colormap: str, hexclrs: Iterable[str]) -> LinearSegmentedColormap:
     """
     Produce a matplotlib colormap from a list of discrete colours without interpolation.
     Requires matplotlib and numpy.
@@ -1067,8 +1164,9 @@ def discretemap(colormap, hexclrs):
 
     clrs = to_rgba_array(list(hexclrs))
     clrs = np.vstack([clrs[0], clrs, clrs[-1]])
-    cdict = {}
-    for ki, key in enumerate(('red', 'green', 'blue')):
+    cdict: dict[Literal['red', 'green', 'blue', 'alpha'], Sequence[tuple[float, ...]]] = {}
+    rgb_keys: tuple[Literal['red', 'green', 'blue'], ...] = ('red', 'green', 'blue')
+    for ki, key in enumerate(rgb_keys):
         cdict[key] = [
             (i / (len(clrs) - 2.0), float(clrs[i, ki]), float(clrs[i + 1, ki]))
             for i in range(len(clrs) - 1)
@@ -1076,17 +1174,33 @@ def discretemap(colormap, hexclrs):
     return LinearSegmentedColormap(colormap, cdict)
 
 
-def tol_cmap(colormap=None, lut=None):
+@overload
+def tol_cmap(colormap: None = None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap(colormap: str, lut: int | None = None) -> LinearSegmentedColormap: ...
+@overload
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap: ...
+
+
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap:
     """
     Return a matplotlib colormap for ordered data (continuous or discrete).
     When 'colormap' is None, returns 'OFFICIAL_CMAP_NAMES'.
     Requires matplotlib (imported lazily).
     """
     if colormap is None:
+        if lut is not None:
+            tol_cmap_colors(None, lut=lut)
         return OFFICIAL_CMAP_NAMES
+    clrs, bad, mode = tol_cmap_colors(colormap, lut=lut)
     from matplotlib.colors import LinearSegmentedColormap
 
-    clrs, bad, mode = tol_cmap_colors(colormap, lut=lut)
     if mode == 'discrete':
         cmap = discretemap(colormap, clrs)
     else:

@@ -10,14 +10,14 @@ All properties are declared on `:root`.
 | Property | Meaning |
 |---|---|
 | `--tol-<id>-<index>` | Colour at the data index (0-based; the same indexes used by `lut`, `discreteIndexes` and `subranges` in the JSON). |
-| `--tol-<id>-<name>` | Only when the official module provides a name (qualitative sets). No names are invented. |
+| `--tol-<id>-<name>` | Only when the official module provides a name (qualitative sets), including `extras` (for example `--tol-high-contrast-black`). No names are invented. |
 | `--tol-<id>-bad` | The scheme's bad-data colour, when the source gives one. |
 | `--tol-<id>-gradient` | `linear-gradient(in srgb to right, ...)` for schemes meant to be interpolated (`interpolation` is `linear` or `either`). |
 | `--tol-<id>-discrete-<k>` | The discrete variant when it differs from using every colour (for example nightfall uses every second colour). |
 | `--tol-<id>-n<N>-<k>` | Discrete rainbow only: the k-th colour when N colours are requested (N = 1 to 23). |
-| `--tol-<id>-n<N>-bad` | Discrete rainbow only: bad-data colour for N requested colours (`#FFFFFF` for 1–22, `#777777` for 23). |
-| `--tol-<id>-<subrangeId>-gradient` | Smooth rainbow only: `linear-gradient(in srgb to right, ...)` for a named sub-range. |
-| `--tol-<id>-<subrangeId>-bad` | Smooth rainbow only: bad-data colour for a named sub-range. |
+| `--tol-<id>-n<N>-bad` | Discrete rainbow only (`--tol-rainbow-discrete-n<N>-bad`): bad-data colour for N requested colours (`#FFFFFF` for N = 1–22, `#777777` for N = 23). |
+| `--tol-<id>-<subrangeId>-gradient` | Smooth rainbow only: `linear-gradient(in srgb to right, ...)` for a named sub-range (`rainbow_WhRd`, `rainbow_WhBr`, `rainbow_PuRd`, `rainbow_PuBr`). |
+| `--tol-<id>-<subrangeId>-bad` | Smooth rainbow only: bad-data colour for a named sub-range (`#666666` for `rainbow_WhRd`/`rainbow_WhBr`, `#FFFFFF` for `rainbow_PuRd`/`rainbow_PuBr`). |
 
 Example:
 
@@ -26,6 +26,8 @@ Example:
 .line-a { stroke: var(--tol-bright-blue); }
 .line-b { stroke: var(--tol-bright-red); }
 .heat   { background: var(--tol-iridescent-gradient); }
+.heat-sub { background: var(--tol-rainbow-smooth-rainbow_PuRd-gradient); }
+.missing  { fill: var(--tol-rainbow-discrete-n23-bad); }
 ```
 
 Semantic tokens such as `--color-primary` are deliberately not defined here; they belong to the consuming site.
@@ -44,5 +46,5 @@ When published to npm, all CSS files are available via jsDelivr and unpkg:
 <link rel="stylesheet" href="https://unpkg.com/@kidthales/tol-palettes/dist/css/bright.css">
 
 <!-- Pinned pre-release version (uses npm @next channel, not @latest; resolves on CDN once published) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-beta.1/dist/css/tol.css" integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@kidthales/tol-palettes@1.0.0-rc.1/dist/css/tol.css" integrity="sha384-a2US7dxQVuxGeKDlF8aPzTYcIctWe/82AfJpzviCbh+OmjPoRo/8PTfpRvARYP2X" crossorigin="anonymous">
 ```

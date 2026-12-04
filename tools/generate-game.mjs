@@ -1,11 +1,11 @@
 // Generates game and pixel-art palette outputs from data/schemes/*.json:
-//   dist/gpl/<id>.gpl                          GIMP / Inkscape / Krita palette files
-//   dist/aseprite/<id>.gpl                     Aseprite palette files (with Aseprite header comments)
-//   dist/godot/tol_palettes.gd                 GDScript 2.0 (Godot 4.x) constants & helper class
-//   dist/godot/<id>.tres                       Godot 4.x ColorPalette resources for the editor ColorPicker
-//   dist/godot/addons/tol_palettes/plugin.cfg  Godot 4.x addon manifest
-//   dist/godot/addons/tol_palettes/*.tres      Addon ColorPalette resources
-//   dist/godot/addons/tol_palettes/*.gd        Addon scripts
+//   dist/gpl/<id>.gpl                              GIMP / Inkscape / Krita palette files
+//   dist/aseprite/<id>.gpl                         Aseprite palette files (with Aseprite header comments)
+//   dist/godot/addons/tol_palettes/plugin.cfg      Godot 4.x addon manifest
+//   dist/godot/addons/tol_palettes/*.tres          Addon ColorPalette resources (with deterministic uid://)
+//   dist/godot/addons/tol_palettes/tol_palettes.gd Addon GDScript 2.0 (Godot 4.x) constants & helper class
+//   dist/godot/addons/tol_palettes/tol_palettes.gd.uid Godot 4.4+ companion UID file
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,11 +60,58 @@ function hexToFloatTriplet(hex) {
   return `${fmt(r)}, ${fmt(g)}, ${fmt(b)}, 1`;
 }
 
+// Godot 4 ResourceUID base-34 alphabet (core/io/resource_uid.cpp): 'a'..'y' (25) + '0'..'8' (9)
+export const GODOT_UID_ALPHABET = 'abcdefghijklmnopqrstuvwxy012345678';
+export const GODOT_MAX_UID = 0x7fffffffffffffffn;
+
+export function uidIdToText(id) {
+  if (typeof id !== 'bigint' || id < 0n || id > GODOT_MAX_UID) {
+    throw new RangeError(`Godot ResourceUID must be a BigInt in [0, ${GODOT_MAX_UID}]`);
+  }
+  const base = BigInt(GODOT_UID_ALPHABET.length);
+  const chars = [];
+  let v = id;
+  do {
+    chars.push(GODOT_UID_ALPHABET[Number(v % base)]);
+    v /= base;
+  } while (v > 0n);
+  return `uid://${chars.reverse().join('')}`;
+}
+
+export function uidTextToId(text) {
+  if (typeof text !== 'string' || !text.startsWith('uid://') || text === 'uid://<invalid>') {
+    return -1n;
+  }
+  const base = BigInt(GODOT_UID_ALPHABET.length);
+  let uid = 0n;
+  for (let i = 6; i < text.length; i++) {
+    const idx = GODOT_UID_ALPHABET.indexOf(text[i]);
+    if (idx === -1) {
+      return -1n;
+    }
+    uid = uid * base + BigInt(idx);
+    if (uid > GODOT_MAX_UID) {
+      return -1n;
+    }
+  }
+  return text.length > 6 ? uid : -1n;
+}
+
+export function mintGodotUid(resourcePath) {
+  const digest = createHash('sha256').update(resourcePath).digest();
+  let id = digest.readBigUInt64BE(0) & GODOT_MAX_UID;
+  if (id === 0n) {
+    id = 1n;
+  }
+  return uidIdToText(id);
+}
+
 export function godotTresFor(scheme) {
   const all = schemeAllColors(scheme);
   const floats = all.map((c) => hexToFloatTriplet(c.hex)).join(', ');
   const comments = COMMENT_LINES.map((l) => `; ${l}`).join('\n');
-  return `[gd_resource type="ColorPalette" format=3]\n\n${comments}\n; Scheme: ${scheme.id} (${scheme.kind})\n\n[resource]\ncolors = PackedColorArray(${floats})\n`;
+  const uid = mintGodotUid(`res://addons/tol_palettes/${scheme.id}.tres`);
+  return `[gd_resource type="ColorPalette" format=3 uid="${uid}"]\n\n${comments}\n; Scheme: ${scheme.id} (${scheme.kind})\n\n[resource]\ncolors = PackedColorArray(${floats})\n`;
 }
 
 export function generateGodotPluginCfg(version = pkg.version) {
@@ -154,25 +201,46 @@ ${lutRows}
 ]
 
 
+static func _report_error(msg: String) -> void:
+\tpush_error(msg)
+\tassert(false, msg)
+
+
+static func _get_scheme_or_empty(scheme_id: String) -> Dictionary:
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn {}
+\treturn SCHEMES[scheme_id]
+
+
 static func get_colors(scheme_id: String) -> PackedColorArray:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
-\treturn SCHEMES[scheme_id]["colors"]
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn PackedColorArray()
+\treturn scheme["colors"]
 
 
 static func get_hex(scheme_id: String) -> PackedStringArray:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
-\treturn SCHEMES[scheme_id]["hex"]
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn PackedStringArray()
+\treturn scheme["hex"]
 
 
 static func get_named(scheme_id: String, color_name: String) -> Color:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
-\tvar scheme: Dictionary = SCHEMES[scheme_id]
-\tassert(scheme.has("named") and scheme["named"].has(color_name), "Unknown named colour: " + scheme_id + "." + color_name)
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn Color()
+\tif not scheme.has("named") or not scheme["named"].has(color_name):
+\t\t_report_error("Unknown named colour: " + scheme_id + "." + color_name)
+\t\treturn Color()
 \treturn scheme["named"][color_name]
 
 
 static func get_discrete_rainbow(n: int) -> PackedColorArray:
-\tassert(n >= 1 and n <= RAINBOW_DISCRETE_LUT.size(), "rainbow-discrete length must be in 1..23")
+\tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+\t\t_report_error("rainbow-discrete length must be in 1..23")
+\t\treturn PackedColorArray()
 \tvar base: PackedColorArray = SCHEMES["rainbow-discrete"]["colors"]
 \tvar idxs: Array = RAINBOW_DISCRETE_LUT[n - 1]
 \tvar out := PackedColorArray()
@@ -182,9 +250,112 @@ static func get_discrete_rainbow(n: int) -> PackedColorArray:
 
 
 static func get_discrete_rainbow_bad(n: int) -> Color:
-\tif n == 23:
-\t\treturn Color("#777777")
-\treturn Color("#FFFFFF")
+\tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+\t\t_report_error("rainbow-discrete length must be in 1..23")
+\t\treturn Color()
+\tvar scheme: Dictionary = SCHEMES["rainbow-discrete"]
+\tvar key := str(n)
+\tif scheme.has("lut_bad") and scheme["lut_bad"].has(key):
+\t\treturn scheme["lut_bad"][key]
+\treturn scheme["bad"]
+
+
+static func get_bad(scheme_id: String) -> Color:
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn Color()
+\tif not scheme.has("bad"):
+\t\t_report_error("Scheme has no bad-data colour: " + scheme_id)
+\t\treturn Color()
+\treturn scheme["bad"]
+
+
+static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorArray:
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn PackedColorArray()
+\tif scheme_id == "rainbow-discrete":
+\t\tvar length: int = RAINBOW_DISCRETE_LUT.size() if n == -1 else n
+\t\treturn get_discrete_rainbow(length)
+\tif n != -1:
+\t\t_report_error("Scheme does not have a LUT and does not accept discrete length n=" + str(n) + ": " + scheme_id)
+\t\treturn PackedColorArray()
+\tif scheme.has("discrete_indexes"):
+\t\tvar base: PackedColorArray = scheme["colors"]
+\t\tvar out := PackedColorArray()
+\t\tfor idx in scheme["discrete_indexes"]:
+\t\t\tif idx < 0 or idx >= base.size():
+\t\t\t\t_report_error("Discrete index out of bounds for scheme: " + scheme_id)
+\t\t\t\treturn PackedColorArray()
+\t\t\tout.append(base[idx])
+\t\treturn out
+\treturn scheme["colors"]
+
+
+static func _resolve_interpolation_stops(scheme_id: String, subrange: String = "") -> PackedColorArray:
+\tvar scheme := _get_scheme_or_empty(scheme_id)
+\tif scheme.is_empty():
+\t\treturn PackedColorArray()
+\tif scheme["interpolation"] == "none":
+\t\t_report_error("Scheme does not support linear interpolation: " + scheme_id)
+\t\treturn PackedColorArray()
+\tvar stops: PackedColorArray = scheme["colors"]
+\tif subrange != "":
+\t\tvar found := false
+\t\tif scheme.has("subranges"):
+\t\t\tfor sr in scheme["subranges"]:
+\t\t\t\tif sr["id"] == subrange:
+\t\t\t\t\tstops = stops.slice(int(sr["from"]), int(sr["to"]) + 1)
+\t\t\t\t\tfound = true
+\t\t\t\t\tbreak
+\t\tif not found:
+\t\t\t_report_error("Unknown subrange '" + subrange + "' for scheme: " + scheme_id)
+\t\t\treturn PackedColorArray()
+\treturn stops
+
+
+static func _interpolate_stops(stops: PackedColorArray, t: float) -> Color:
+\tif stops.is_empty():
+\t\treturn Color()
+\tvar clamped: float = clampf(t, 0.0, 1.0)
+\tvar max_index: int = stops.size() - 1
+\tif max_index == 0 or clamped == 0.0:
+\t\treturn stops[0]
+\tif clamped == 1.0:
+\t\treturn stops[max_index]
+\tvar pos: float = clamped * float(max_index)
+\tvar lo: int = int(floor(pos))
+\tvar hi: int = int(ceil(pos))
+\tif lo == hi:
+\t\treturn stops[lo]
+\tvar frac: float = pos - float(lo)
+\treturn stops[lo].lerp(stops[hi], frac)
+
+
+static func interpolate(scheme_id: String, t: float, subrange: String = "") -> Color:
+\tif is_nan(t) or is_inf(t):
+\t\t_report_error("Expected finite float t in [0, 1] for scheme: " + scheme_id)
+\t\treturn Color()
+\tvar stops := _resolve_interpolation_stops(scheme_id, subrange)
+\tif stops.is_empty():
+\t\treturn Color()
+\treturn _interpolate_stops(stops, t)
+
+
+static func sample(scheme_id: String, count: int, subrange: String = "") -> PackedColorArray:
+\tif count < 1:
+\t\t_report_error("Sample count must be >= 1, got " + str(count))
+\t\treturn PackedColorArray()
+\tvar stops := _resolve_interpolation_stops(scheme_id, subrange)
+\tif stops.is_empty():
+\t\treturn PackedColorArray()
+\tvar out := PackedColorArray()
+\tif count == 1:
+\t\tout.append(_interpolate_stops(stops, 0.5))
+\t\treturn out
+\tfor i in range(count):
+\t\tout.append(_interpolate_stops(stops, float(i) / float(count - 1)))
+\treturn out
 `;
 }
 
@@ -200,6 +371,7 @@ export function generateAllGame(schemes = loadSchemes().map((x) => x.data)) {
     godotFiles.set(`${s.id}.tres`, godotTresFor(s));
   }
   godotFiles.set('tol_palettes.gd', generateGodotScript(sorted));
+  godotFiles.set('tol_palettes.gd.uid', `${mintGodotUid('res://addons/tol_palettes/tol_palettes.gd')}\n`);
   return { gplFiles, aseFiles, godotFiles };
 }
 
@@ -219,7 +391,6 @@ export function generateGame(opts = {}) {
   for (const [name, text] of gplFiles) writeFileSync(join(gplDir, name), text);
   for (const [name, text] of aseFiles) writeFileSync(join(aseDir, name), text);
   for (const [name, text] of godotFiles) {
-    writeFileSync(join(godotDir, name), text);
     writeFileSync(join(addonDir, name), text);
   }
 

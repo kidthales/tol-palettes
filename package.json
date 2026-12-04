@@ -1,6 +1,6 @@
 {
   "name": "@kidthales/tol-palettes",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-rc.1",
   "description": "Paul Tol colour scheme data (values only, with attribution) and generators for CSS, JS/TS, Python, Godot, and GPL/Aseprite.",
   "publishConfig": {
     "access": "public",
@@ -39,6 +39,7 @@
     "dist/sri.json",
     "dist/sri.d.ts",
     "dist/py/tol_palettes.py",
+    "dist/py/py.typed",
     "dist/godot/",
     "dist/gpl/",
     "dist/aseprite/",
@@ -88,6 +89,7 @@
     "package:assets": "node tools/package-assets.mjs",
     "generate:gallery": "node tools/generate-gallery.mjs",
     "generate": "npm run generate:css && npm run generate:js && npm run generate:py && npm run generate:game && npm run package:assets && npm run generate:gallery",
+    "verify:godot": "node tools/verify-godot.mjs",
     "sync:version": "node tools/sync-version.mjs",
     "check:workflows": "node tools/check-workflows.mjs",
     "ci:local": "pwsh -NoProfile -ExecutionPolicy Bypass ./scripts/ci-local.ps1"

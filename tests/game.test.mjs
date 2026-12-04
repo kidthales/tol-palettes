@@ -5,7 +5,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSchemes } from '../tools/validate.mjs';
 import { rgbToHex } from '../tools/generate-js.mjs';
-import { generateAllGame } from '../tools/generate-game.mjs';
+import {
+  GODOT_MAX_UID,
+  GODOT_UID_ALPHABET,
+  generateAllGame,
+  mintGodotUid,
+  uidIdToText,
+  uidTextToId,
+} from '../tools/generate-game.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const schemes = loadSchemes().map((x) => x.data);
@@ -67,21 +74,28 @@ test('dist/gpl and dist/aseprite contain valid, attributed .gpl files for all 22
   }
 });
 
-test('dist/godot contains valid ColorPalette .tres files and tol_palettes.gd with no invented names', () => {
-  const godotDir = join(root, 'dist', 'godot');
+test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .uid, and tol_palettes.gd with no duplicate root files', () => {
+  const godotRootDir = join(root, 'dist', 'godot');
+  assert.deepEqual(readdirSync(godotRootDir), ['addons'], 'dist/godot must only contain addons/ (no duplicate root files)');
+  const godotDir = join(godotRootDir, 'addons', 'tol_palettes');
   const { godotFiles } = generateAllGame(schemes);
 
   for (const [name, expectedText] of godotFiles) {
     const onDisk = readFileSync(join(godotDir, name), 'utf8');
-    assert.equal(onDisk, expectedText, `drift in dist/godot/${name}`);
-    assert.match(onDisk, /Paul Tol/);
-    assert.match(onDisk, /NOTICE/);
-    assert.match(onDisk, /not affiliated with or endorsed by Paul Tol/);
+    assert.equal(onDisk, expectedText, `drift in dist/godot/addons/tol_palettes/${name}`);
+    if (!name.endsWith('.uid')) {
+      assert.match(onDisk, /Paul Tol/);
+      assert.match(onDisk, /NOTICE/);
+      assert.match(onDisk, /not affiliated with or endorsed by Paul Tol/);
+    }
   }
+
+  const gdUid = readFileSync(join(godotDir, 'tol_palettes.gd.uid'), 'utf8');
+  assert.match(gdUid, /^uid:\/\/[a-y0-8]{1,13}\n$/);
 
   for (const s of schemes) {
     const tres = readFileSync(join(godotDir, `${s.id}.tres`), 'utf8');
-    assert.match(tres, /^\[gd_resource type="ColorPalette" format=3\]/);
+    assert.match(tres, /^\[gd_resource type="ColorPalette" format=3 uid="uid:\/\/[a-y0-8]{1,13}"\]/);
     const m = tres.match(/colors = PackedColorArray\(([^)]+)\)/);
     assert.ok(m, `missing PackedColorArray in ${s.id}.tres`);
     const nums = m[1].split(',').map((x) => Number(x.trim()));
@@ -115,7 +129,27 @@ test('dist/godot contains valid ColorPalette .tres files and tol_palettes.gd wit
   // Assert lut_bad and helper get_discrete_rainbow_bad
   assert.match(gd, /"lut_bad":\s*\{\s*"23":\s*Color\("#777777"\)\s*\}/);
   assert.match(gd, /static func get_discrete_rainbow_bad\(n: int\) -> Color:/);
-  assert.match(gd, /assert\(SCHEMES\.has\(scheme_id\), "Unknown palette scheme: " \+ scheme_id\)/);
+  assert.match(gd, /scheme\.has\("lut_bad"\) and scheme\["lut_bad"\]\.has\(key\)/);
+  assert.doesNotMatch(gd, /if n == 23:/);
+
+  // Assert release-safe error reporting with explicit fallback returns (no debug-only assert())
+  assert.match(gd, /static func _report_error\(msg: String\) -> void:\n\tpush_error\(msg\)\n\tassert\(false, msg\)/);
+  assert.doesNotMatch(gd, /^\tassert\((?!false,)/m);
+  assert.match(
+    gd,
+    /static func _get_scheme_or_empty\(scheme_id: String\) -> Dictionary:\n\tif not SCHEMES\.has\(scheme_id\):\n\t\t_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn \{\}\n\treturn SCHEMES\[scheme_id\]/,
+  );
+  assert.match(
+    gd,
+    /static func get_colors\(scheme_id: String\) -> PackedColorArray:\n\tvar scheme := _get_scheme_or_empty\(scheme_id\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedColorArray\(\)/,
+  );
+  assert.match(
+    gd,
+    /static func get_hex\(scheme_id: String\) -> PackedStringArray:\n\tvar scheme := _get_scheme_or_empty\(scheme_id\)\n\tif scheme\.is_empty\(\):\n\t\treturn PackedStringArray\(\)/,
+  );
+  assert.match(gd, /_report_error\("Unknown named colour: " \+ scheme_id \+ "\." \+ color_name\)\n\t\treturn Color\(\)/);
+  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn PackedColorArray\(\)/);
+  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn Color\(\)/);
   assert.doesNotMatch(gd, /Unknown Paul Tol scheme:/);
 
   // Assert subranges metadata in rainbow-smooth
@@ -124,5 +158,66 @@ test('dist/godot contains valid ColorPalette .tres files and tol_palettes.gd wit
   assert.match(gd, /"id":\s*"rainbow_WhBr"/);
   assert.match(gd, /"id":\s*"rainbow_PuRd"/);
   assert.match(gd, /"id":\s*"rainbow_PuBr"/);
+
+  // Assert structural signatures and release-safe guards for get_bad, get_discrete_colors, interpolate, and sample
+  assert.match(gd, /static func get_bad\(scheme_id: String\) -> Color:/);
+  assert.match(gd, /_report_error\("Scheme has no bad-data colour: " \+ scheme_id\)\n\t\treturn Color\(\)/);
+  assert.match(gd, /static func get_discrete_colors\(scheme_id: String, n: int = -1\) -> PackedColorArray:/);
+  assert.match(gd, /_report_error\("Scheme does not have a LUT and does not accept discrete length n=" \+ str\(n\) \+ ": " \+ scheme_id\)/);
+  assert.match(gd, /if scheme\.has\("discrete_indexes"\):/);
+  assert.match(gd, /static func _resolve_interpolation_stops\(scheme_id: String, subrange: String = ""\) -> PackedColorArray:/);
+  assert.match(gd, /_report_error\("Scheme does not support linear interpolation: " \+ scheme_id\)/);
+  assert.match(gd, /stops = stops\.slice\(int\(sr\["from"\]\), int\(sr\["to"\]\) \+ 1\)/);
+  assert.match(gd, /_report_error\("Unknown subrange '" \+ subrange \+ "' for scheme: " \+ scheme_id\)/);
+  assert.match(gd, /static func _interpolate_stops\(stops: PackedColorArray, t: float\) -> Color:/);
+  assert.match(gd, /return stops\[lo\]\.lerp\(stops\[hi\], frac\)/);
+  assert.match(gd, /static func interpolate\(scheme_id: String, t: float, subrange: String = ""\) -> Color:/);
+  assert.match(gd, /if is_nan\(t\) or is_inf\(t\):/);
+  assert.match(gd, /static func sample\(scheme_id: String, count: int, subrange: String = ""\) -> PackedColorArray:/);
+  assert.match(gd, /if count < 1:\n\t\t_report_error\("Sample count must be >= 1, got " \+ str\(count\)\)/);
+});
+
+test('Godot C++ ResourceUID base-34 codec round-trips and minted addon UIDs are unique and valid', () => {
+  assert.equal(GODOT_UID_ALPHABET, 'abcdefghijklmnopqrstuvwxy012345678');
+  assert.equal(GODOT_UID_ALPHABET.length, 34);
+  assert.equal(GODOT_MAX_UID, 0x7fffffffffffffffn);
+
+  for (const sampleId of [0n, 1n, 33n, 34n, 0x123456789abcdef0n, GODOT_MAX_UID]) {
+    const encoded = uidIdToText(sampleId);
+    assert.match(encoded, /^uid:\/\/[a-y0-8]{1,13}$/);
+    assert.equal(uidTextToId(encoded), sampleId);
+  }
+
+  assert.throws(() => uidIdToText(-1n), RangeError);
+  assert.throws(() => uidIdToText(GODOT_MAX_UID + 1n), RangeError);
+  assert.throws(() => uidIdToText(42), RangeError);
+
+  for (const bad of ['uid://<invalid>', 'uid://', 'not-a-uid', 'uid://z', 'uid://9', `uid://${'8'.repeat(14)}`, null]) {
+    assert.equal(uidTextToId(bad), -1n);
+  }
+
+  const godotDir = join(root, 'dist', 'godot', 'addons', 'tol_palettes');
+  const seenUids = new Set();
+
+  const gdUid = readFileSync(join(godotDir, 'tol_palettes.gd.uid'), 'utf8').trim();
+  assert.equal(gdUid, mintGodotUid('res://addons/tol_palettes/tol_palettes.gd'));
+  const gdId = uidTextToId(gdUid);
+  assert.ok(gdId >= 1n && gdId <= GODOT_MAX_UID);
+  assert.equal(uidIdToText(gdId), gdUid);
+  seenUids.add(gdUid);
+
+  for (const s of schemes) {
+    const tres = readFileSync(join(godotDir, `${s.id}.tres`), 'utf8');
+    const m = tres.match(/^\[gd_resource type="ColorPalette" format=3 uid="(uid:\/\/[a-y0-8]{1,13})"\]/);
+    assert.ok(m, `missing uid header in ${s.id}.tres`);
+    const uid = m[1];
+    assert.equal(uid, mintGodotUid(`res://addons/tol_palettes/${s.id}.tres`));
+    const id = uidTextToId(uid);
+    assert.ok(id >= 1n && id <= GODOT_MAX_UID);
+    assert.equal(uidIdToText(id), uid);
+    assert.ok(!seenUids.has(uid), `duplicate Godot UID minted: ${uid}`);
+    seenUids.add(uid);
+  }
+  assert.equal(seenUids.size, schemes.length + 1);
 });
 
