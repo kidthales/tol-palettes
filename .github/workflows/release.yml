@@ -46,7 +46,6 @@ jobs:
           DISPATCH_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           TAG="${RELEASE_TAG:-${DISPATCH_TAG:-$REF_NAME}}"
           if [ -z "$TAG" ]; then
             echo "::error::No release tag or ref name found."
@@ -83,6 +82,7 @@ jobs:
             exit 1
           fi
 
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "Release tag '$TAG' matches version $PKG_VER (PEP 440: $EXPECTED_PY_VER) across package.json, pyproject.toml, CITATION.cff, and plugin.cfg."
 
   verify:
@@ -126,7 +126,7 @@ jobs:
       - name: Publish to npm (Idempotent with Provenance)
         run: |
           is_valid_npm() {
-            node -e 'const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(process.argv[1].trim()); if (!m) process.exit(1); const maj = +m[1], min = +m[2], pat = +m[3], pre = m[4]; if (maj < 11 || (maj === 11 && (min < 5 || (min === 5 && (pat < 1 || (pat === 1 && pre !== undefined)))))) process.exit(1);' "$1"
+            node -e 'const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(process.argv[1].trim()); if (!m) process.exit(1); const maj = +m[1], min = +m[2], pat = +m[3], pre = m[4]; if (maj < 11 || (maj === 11 && (min < 5 || (min === 5 && (pat < 1 || (pat === 1 && pre !== undefined)))))) process.exit(1);' -- "$1"
           }
           NPM_VER=$(npm --version)
           if ! is_valid_npm "$NPM_VER"; then
@@ -214,7 +214,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install build tool
-        run: python -m pip install --upgrade pip build
+        run: python -m pip install --upgrade pip==26.3 build==1.2.2.post1 hatchling==1.27.0
 
       - name: Build sdist and wheel
         run: |
@@ -224,7 +224,7 @@ jobs:
             exit 1
           fi
           export SOURCE_DATE_EPOCH
-          python -m build --outdir dist_pypi/
+          python -m build --no-isolation --outdir dist_pypi/
 
       - name: Check existing PyPI release
         run: |
@@ -232,11 +232,13 @@ jobs:
           import tomllib, urllib.error, urllib.request
           with open("pyproject.toml", "rb") as f:
               proj = tomllib.load(f)["project"]
-          url = f"https://pypi.org/pypi/{proj['name']}/{proj['version']}/json"
+          pkg_name = str(proj["name"]).strip()
+          pkg_ver = str(proj["version"]).strip()
+          url = f"https://pypi.org/pypi/{pkg_name}/{pkg_ver}/json"
           try:
               with urllib.request.urlopen(url, timeout=15) as resp:
                   if resp.status == 200:
-                      print(f"::warning ::Version {proj['version']} of {proj['name']} already exists on PyPI; skip-existing will skip already-published files.")
+                      print(f"::warning ::Version {pkg_ver} of {pkg_name} already exists on PyPI; skip-existing will skip already-published files.")
           except urllib.error.HTTPError as exc:
               if exc.code != 404:
                   print(f"::warning ::Unable to query PyPI pre-publish state ({exc.code}); continuing.")
@@ -253,26 +255,79 @@ jobs:
       - name: Verify PyPI published digests
         run: |
           python - <<'EOF'
-          import hashlib, json, pathlib, sys, time, tomllib, urllib.error, urllib.request
+          import hashlib, json, pathlib, re, sys, time, tomllib, urllib.error, urllib.request
           with open("pyproject.toml", "rb") as f:
               proj = tomllib.load(f)["project"]
+          raw_name = str(proj["name"]).strip()
+          norm_name = re.sub(r"[-_.]+", "_", raw_name).lower()
+          raw_ver = str(proj["version"]).strip()
+          pep440_re = re.compile(
+              r"^\s*v?(?:(?P<epoch>[0-9]+)!)?"
+              r"(?P<release>[0-9]+(?:\.[0-9]+)*)"
+              r"(?P<pre>[-_.]?(?P<pre_l>a|alpha|b|beta|c|rc|pre|preview)[-_.]?(?P<pre_n>[0-9]+)?)?"
+              r"(?P<post>(?:-(?P<post_n1>[0-9]+))|(?:[-_.]?(?P<post_l>post|rev|r)[-_.]?(?P<post_n2>[0-9]+)?))?"
+              r"(?P<dev>[-_.]?dev[-_.]?(?P<dev_n>[0-9]+)?)?"
+              r"(?:\+(?P<local>[a-z0-9]+(?:[-_.][a-z0-9]+)*))?\s*$",
+              re.IGNORECASE,
+          )
+          ver_match = pep440_re.match(raw_ver)
+          if not ver_match:
+              print(f"::error::Invalid PEP 440 [project].version in pyproject.toml: {raw_ver!r}")
+              sys.exit(1)
+          pre_map = {"alpha": "a", "beta": "b", "c": "rc", "pre": "rc", "preview": "rc"}
+          epoch = f"{int(ver_match.group('epoch'))}!" if ver_match.group("epoch") and int(ver_match.group("epoch")) != 0 else ""
+          release = ".".join(str(int(part)) for part in ver_match.group("release").split("."))
+          pre = (
+              f"{pre_map.get(ver_match.group('pre_l').lower(), ver_match.group('pre_l').lower())}{int(ver_match.group('pre_n') or 0)}"
+              if ver_match.group("pre")
+              else ""
+          )
+          post_num = ver_match.group("post_n1") or ver_match.group("post_n2")
+          post = f".post{int(post_num or 0)}" if ver_match.group("post") else ""
+          dev = f".dev{int(ver_match.group('dev_n') or 0)}" if ver_match.group("dev") else ""
+          local = f"+{re.sub(r'[-_.]+', '.', ver_match.group('local').lower())}" if ver_match.group("local") else ""
+          norm_ver = f"{epoch}{release}{pre}{post}{dev}{local}"
+          dist_dir = pathlib.Path("dist_pypi")
+          if not dist_dir.is_dir():
+              print("::error::Missing dist_pypi/ directory.")
+              sys.exit(1)
           # Strictly match built distribution artifacts (excludes *.publish.attestation sidecars).
-          local_files = {
-              p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in sorted(pathlib.Path("dist_pypi").iterdir())
+          dist_files = [
+              p for p in sorted(dist_dir.iterdir())
               if p.is_file() and p.name.endswith((".whl", ".tar.gz"))
-          }
-          has_wheel = any(name.endswith(".whl") for name in local_files)
-          has_sdist = any(name.endswith(".tar.gz") for name in local_files)
-          if not has_wheel or not has_sdist:
+          ]
+          wheel_re = re.compile(
+              rf"^{re.escape(norm_name)}-{re.escape(norm_ver)}-(?:[0-9][^-]*-)?[^-]+-[^-]+-[^-]+\.whl$"
+          )
+          expected_sdist = f"{norm_name}-{norm_ver}.tar.gz"
+          matching_wheels = [p for p in dist_files if wheel_re.match(p.name)]
+          matching_sdists = [p for p in dist_files if p.name == expected_sdist]
+          unexpected = [p.name for p in dist_files if p not in matching_wheels and p not in matching_sdists]
+          if unexpected:
+              print(
+                  f"::error::Unexpected or mismatched distribution file(s) in dist_pypi/ "
+                  f"(expected {norm_name}-{norm_ver}-*.whl and {expected_sdist}): {', '.join(unexpected)}."
+              )
+              sys.exit(1)
+          if len(matching_wheels) == 0 or len(matching_sdists) == 0:
               missing_kinds = [
                   kind
-                  for kind, present in (("wheel (.whl)", has_wheel), ("sdist (.tar.gz)", has_sdist))
-                  if not present
+                  for kind, count in (("wheel (.whl)", len(matching_wheels)), ("sdist (.tar.gz)", len(matching_sdists)))
+                  if count == 0
               ]
               print(f"::error::Missing expected built distribution(s) in dist_pypi/: {', '.join(missing_kinds)}.")
               sys.exit(1)
-          url = f"https://pypi.org/pypi/{proj['name']}/{proj['version']}/json"
+          if len(matching_wheels) != 1 or len(matching_sdists) != 1:
+              print(
+                  f"::error::Expected strictly 1 matching wheel and 1 matching sdist in dist_pypi/, "
+                  f"found {len(matching_wheels)} wheel(s) and {len(matching_sdists)} sdist(s)."
+              )
+              sys.exit(1)
+          local_files = {
+              p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in (matching_wheels[0], matching_sdists[0])
+          }
+          url = f"https://pypi.org/pypi/{raw_name}/{norm_ver}/json"
           remote_urls = {}
           for attempt in range(5):
               try:
@@ -289,7 +344,8 @@ jobs:
                   if attempt == 4:
                       print(f"::error::Failed to fetch PyPI release metadata from {url}: {exc}")
                       sys.exit(1)
-              time.sleep(3)
+              if attempt < 4:
+                  time.sleep(3)
           mismatches = []
           for name, local_sha in local_files.items():
               remote_sha = remote_urls.get(name)

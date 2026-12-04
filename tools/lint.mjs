@@ -124,6 +124,10 @@ function auditExportNode(subpath, node, resolvedRoot, realRoot, errors) {
     errors.push(`[exports] Export "${subpath}" target "${node}" contains invalid path segment.`);
     return;
   }
+  if (hasWildcard && !subpath.includes('*')) {
+    errors.push(`[exports] Export "${subpath}" wildcard target "${node}" requires a wildcard subpath key.`);
+    return;
+  }
   let targetStat;
   let realCheckPath;
   try {
