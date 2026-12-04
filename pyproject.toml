@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tol-palettes"
-version = "1.0.0b1"
+version = "1.0.0rc1"
 description = "Paul Tol colour scheme data and generators for accessible, colorblind-safe palettes."
 readme = "README.md"
 requires-python = ">=3.11"
