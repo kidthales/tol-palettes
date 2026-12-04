@@ -4,7 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_GODOT_TIMEOUT_MS, RM_RETRY_OPTIONS, verifyGodot } from '../tools/verify-godot.mjs';
+import {
+  DEFAULT_GODOT_MAX_BUFFER_BYTES,
+  DEFAULT_GODOT_TIMEOUT_MS,
+  RM_RETRY_OPTIONS,
+  verifyGodot,
+} from '../tools/verify-godot.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -13,7 +18,7 @@ function withTempDir(fn) {
   try {
     return fn(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, RM_RETRY_OPTIONS);
   }
 }
 
@@ -26,8 +31,9 @@ function createFixtureBaseDir(baseDir) {
   writeFileSync(join(jsonDir, 'schemes.json'), JSON.stringify({ schemes: {} }));
 }
 
-test('verifyGodot exports expected timeout and rmSync retry constants', () => {
+test('verifyGodot exports expected timeout, maxBuffer, and rmSync retry constants', () => {
   assert.equal(DEFAULT_GODOT_TIMEOUT_MS, 30_000);
+  assert.equal(DEFAULT_GODOT_MAX_BUFFER_BYTES, 4 * 1024 * 1024);
   assert.equal(Object.isFrozen(RM_RETRY_OPTIONS), true);
   assert.deepEqual(RM_RETRY_OPTIONS, {
     recursive: true,
@@ -37,11 +43,17 @@ test('verifyGodot exports expected timeout and rmSync retry constants', () => {
   });
 });
 
-test('verifyGodot validates timeoutMs and required generated artifacts', () => {
+test('verifyGodot validates timeoutMs, maxBuffer, and required generated artifacts', () => {
   for (const badTimeout of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '30000']) {
     assert.throws(
       () => verifyGodot({ baseDir: root, timeoutMs: badTimeout, spawnFn: () => ({ status: 0 }) }),
       /Invalid timeoutMs .*: must be a positive number\./,
+    );
+  }
+  for (const badMaxBuffer of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '1048576']) {
+    assert.throws(
+      () => verifyGodot({ baseDir: root, maxBuffer: badMaxBuffer, spawnFn: () => ({ status: 0 }) }),
+      /Invalid maxBuffer .*: must be a positive number\./,
     );
   }
 
@@ -107,6 +119,7 @@ test('verifyGodot stages temp project, passes expected CLI flags, and cleans up 
       encoding: 'utf8',
       shell: false,
       timeout: 12_500,
+      maxBuffer: DEFAULT_GODOT_MAX_BUFFER_BYTES,
     });
     assert.equal(stagedAddonExists, true);
     assert.equal(stagedSchemesExists, true);
@@ -151,6 +164,21 @@ test('verifyGodot handles ETIMEDOUT, spawn errors, signal termination, and non-z
           },
         }),
       /Godot verification timed out after 5000ms \(godot-headless\)\.$/,
+    );
+
+    assert.throws(
+      () =>
+        verifyGodot({
+          godotBin: 'godot-chatty',
+          baseDir,
+          maxBuffer: 2048,
+          spawnFn: () => {
+            const err = new Error('spawnSync godot-chatty ENOBUFS');
+            err.code = 'ENOBUFS';
+            return { error: err };
+          },
+        }),
+      /Godot verification output exceeded maxBuffer \(2048 bytes\) for "godot-chatty"\./,
     );
 
     assert.throws(

@@ -11,6 +11,7 @@ import { isDirectCli } from './path-jail.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const DEFAULT_GODOT_TIMEOUT_MS = 30_000;
+export const DEFAULT_GODOT_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
 export const RM_RETRY_OPTIONS = Object.freeze({
   recursive: true,
   force: true,
@@ -162,10 +163,14 @@ export function verifyGodot({
   godotBin = process.env.GODOT_BIN || 'godot',
   baseDir = root,
   timeoutMs = DEFAULT_GODOT_TIMEOUT_MS,
+  maxBuffer = DEFAULT_GODOT_MAX_BUFFER_BYTES,
   spawnFn = spawnSync,
 } = {}) {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new Error(`Invalid timeoutMs "${timeoutMs}": must be a positive number.`);
+  }
+  if (!Number.isFinite(maxBuffer) || maxBuffer <= 0) {
+    throw new Error(`Invalid maxBuffer "${maxBuffer}": must be a positive number.`);
   }
   const addonSrc = join(baseDir, 'dist', 'godot', 'addons', 'tol_palettes');
   const schemesSrc = join(baseDir, 'dist', 'json', 'schemes.json');
@@ -193,6 +198,7 @@ export function verifyGodot({
         encoding: 'utf8',
         shell: false,
         timeout: timeoutMs,
+        maxBuffer,
       },
     );
     if (res.error) {
@@ -200,6 +206,11 @@ export function verifyGodot({
         const timedOutOutput = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
         throw new Error(
           `Godot verification timed out after ${timeoutMs}ms (${godotBin})${timedOutOutput ? `:\n${timedOutOutput}` : '.'}`,
+        );
+      }
+      if (res.error.code === 'ENOBUFS') {
+        throw new Error(
+          `Godot verification output exceeded maxBuffer (${maxBuffer} bytes) for "${godotBin}".`,
         );
       }
       throw new Error(

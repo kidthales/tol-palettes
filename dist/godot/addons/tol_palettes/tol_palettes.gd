@@ -55,6 +55,11 @@ const VIBRANT_TEAL := Color("#009988")
 const VIBRANT_GREY := Color("#BBBBBB")
 const VIBRANT_BLACK := Color("#000000")
 
+# Note: SCHEMES is a `static var` because Godot 4.x forbids Packed*Array
+# constructor calls inside `const` Dictionaries. `_static_init()` freezes all
+# nested Dictionaries and Arrays recursively via `make_read_only()`, making the
+# contents read-only, though the `TolPalettes.SCHEMES` variable binding itself
+# remains reassignable in GDScript and must not be reassigned by callers.
 static var SCHEMES: Dictionary = {
 	"banded-12": {
 		"id": "banded-12",

@@ -192,6 +192,11 @@ ${header}
 
 ${namedConsts.join('\n')}
 
+# Note: SCHEMES is a \`static var\` because Godot 4.x forbids Packed*Array
+# constructor calls inside \`const\` Dictionaries. \`_static_init()\` freezes all
+# nested Dictionaries and Arrays recursively via \`make_read_only()\`, making the
+# contents read-only, though the \`TolPalettes.SCHEMES\` variable binding itself
+# remains reassignable in GDScript and must not be reassigned by callers.
 static var SCHEMES: Dictionary = {
 ${schemeEntries.join('\n')}
 }
