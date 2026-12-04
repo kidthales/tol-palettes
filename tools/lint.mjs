@@ -265,7 +265,7 @@ export function runLint(targetRoot = root) {
       errors.push(`[dist] dist/${sub} is empty.`);
     }
     for (const f of files) {
-      if (sub === 'gallery' && f === 'CNAME') {
+      if ((sub === 'gallery' && f === 'CNAME') || (sub === 'py' && f === 'py.typed')) {
         continue;
       }
       const content = readFileSync(join(subPath, f), 'utf8');

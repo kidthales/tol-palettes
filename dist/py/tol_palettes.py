@@ -36,8 +36,15 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
+from __future__ import annotations
+
 from collections import namedtuple
+from collections.abc import Iterable, Mapping
 from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final, Literal, overload
+
+if TYPE_CHECKING:
+    from matplotlib.colors import LinearSegmentedColormap
 
 __version__ = '1.0.0b1'
 
@@ -54,7 +61,7 @@ __all__ = [
     'discretemap',
 ]
 
-SCHEMES = MappingProxyType({
+SCHEMES: Final[Mapping[str, Mapping[str, Any]]] = MappingProxyType({
     'banded-12': MappingProxyType({
         'id': 'banded-12',
         'kind': 'sequential',
@@ -369,9 +376,9 @@ SCHEMES = MappingProxyType({
     }),
 })
 
-OFFICIAL_CSET_NAMES = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light')
+OFFICIAL_CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light')
 
-CSET_NAMES = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light', 'dark', 'pale', 'groundcover')
+CSET_NAMES: Final[tuple[str, ...]] = ('bright', 'high-contrast', 'vibrant', 'muted', 'medium-contrast', 'light', 'dark', 'pale', 'groundcover')
 
 BrightCset = namedtuple('BrightCset', ('blue', 'red', 'green', 'yellow', 'cyan', 'purple', 'grey', 'black'))
 HighContrastCset = namedtuple('HighContrastCset', ('blue', 'yellow', 'red', 'black'))
@@ -380,7 +387,7 @@ MutedCset = namedtuple('MutedCset', ('rose', 'indigo', 'sand', 'green', 'cyan', 
 MediumContrastCset = namedtuple('MediumContrastCset', ('light_blue', 'dark_blue', 'light_yellow', 'dark_red', 'dark_yellow', 'light_red', 'black'))
 LightCset = namedtuple('LightCset', ('light_blue', 'orange', 'light_yellow', 'pink', 'light_cyan', 'mint', 'pear', 'olive', 'pale_grey', 'black'))
 
-_NAMED_CSETS = MappingProxyType({
+_NAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     'bright': BrightCset('#4477AA', '#EE6677', '#228833', '#CCBB44', '#66CCEE', '#AA3377', '#BBBBBB', '#000000'),
     'high-contrast': HighContrastCset('#004488', '#DDAA33', '#BB5566', '#000000'),
     'vibrant': VibrantCset('#EE7733', '#0077BB', '#33BBEE', '#EE3377', '#CC3311', '#009988', '#BBBBBB', '#000000'),
@@ -389,7 +396,7 @@ _NAMED_CSETS = MappingProxyType({
     'light': LightCset('#77AADD', '#EE8866', '#EEDD88', '#FFAABB', '#99DDFF', '#44BB99', '#BBCC33', '#AAAA00', '#DDDDDD', '#000000'),
 })
 
-_UNNAMED_CSETS = MappingProxyType({
+_UNNAMED_CSETS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({
     'dark': ('#4477BB', '#CC4466', '#228833', '#2255AA', '#993366', '#006644', '#117788', '#882288', '#BB4488', '#775500', '#444444'),
     'pale': ('#AACCEE', '#CCEEFF', '#BBDDBB', '#EEEEBB', '#FFBBCC', '#EEBBDD', '#DDDDDD'),
     'groundcover': (
@@ -410,7 +417,7 @@ _UNNAMED_CSETS = MappingProxyType({
     ),
 })
 
-OFFICIAL_CMAP_NAMES = (
+OFFICIAL_CMAP_NAMES: Final[tuple[str, ...]] = (
     'sunset_discrete', 'sunset', 'nightfall_discrete', 'nightfall',
     'BuRd_discrete', 'BuRd', 'PRGn_discrete', 'PRGn',
     'YlOrBr_discrete', 'YlOrBr', 'WhOrBr', 'iridescent',
@@ -418,7 +425,7 @@ OFFICIAL_CMAP_NAMES = (
     'rainbow_discrete',
 )
 
-_CMAPS = MappingProxyType({
+_CMAPS: Final[Mapping[str, Mapping[str, Any]]] = MappingProxyType({
     'sunset_discrete': MappingProxyType({
         'colors': ('#364B9A', '#4A7BB7', '#6EA6CD', '#98CAE1', '#C2E4EF', '#EAECCC', '#FEDA8B', '#FDB366', '#F67E4B', '#DD3D2D', '#A50026'),
         'bad': '#FFFFFF',
@@ -722,7 +729,7 @@ _CMAPS = MappingProxyType({
     }),
 })
 
-_RAINBOW_DISCRETE_COLORS = (
+_RAINBOW_DISCRETE_COLORS: Final[tuple[str, ...]] = (
     '#E8ECFB',
     '#D9CCE3',
     '#D1BBD7',
@@ -754,7 +761,7 @@ _RAINBOW_DISCRETE_COLORS = (
     '#42150A',
 )
 
-_RAINBOW_DISCRETE_LUT = (
+_RAINBOW_DISCRETE_LUT: Final[tuple[tuple[int, ...], ...]] = (
     (9,),
     (9, 25),
     (9, 17, 25),
@@ -989,19 +996,37 @@ _RAINBOW_DISCRETE_LUT = (
     ),
 )
 
-_RAINBOW_DISCRETE_BAD = MappingProxyType({
+_RAINBOW_DISCRETE_BAD: Final[Mapping[str, str]] = MappingProxyType({
     '23': '#777777',
 })
 
-_RAINBOW_DISCRETE_DEFAULT_BAD = '#FFFFFF'
+_RAINBOW_DISCRETE_DEFAULT_BAD: Final[str] = '#FFFFFF'
 
-CMAP_NAMES = OFFICIAL_CMAP_NAMES + (
+CMAP_NAMES: Final[tuple[str, ...]] = OFFICIAL_CMAP_NAMES + (
     'incandescent', 'incandescent_discrete',
     'banded_12', 'banded_16', 'banded_20',
 )
 
 
-def tol_cset(colorset=None):
+@overload
+def tol_cset(colorset: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cset(colorset: Literal['bright']) -> BrightCset: ...
+@overload
+def tol_cset(colorset: Literal['high-contrast']) -> HighContrastCset: ...
+@overload
+def tol_cset(colorset: Literal['vibrant']) -> VibrantCset: ...
+@overload
+def tol_cset(colorset: Literal['muted']) -> MutedCset: ...
+@overload
+def tol_cset(colorset: Literal['medium-contrast']) -> MediumContrastCset: ...
+@overload
+def tol_cset(colorset: Literal['light']) -> LightCset: ...
+@overload
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]: ...
+
+
+def tol_cset(colorset: str | None = None) -> tuple[str, ...]:
     """
     Discrete colour sets for qualitative and categorical data.
 
@@ -1021,7 +1046,24 @@ def tol_cset(colorset=None):
     raise ValueError(f"Unknown colorset {colorset!r}. Known sets: {CSET_NAMES}")
 
 
-def tol_cmap_colors(colormap='rainbow_PuRd', lut=None):
+@overload
+def tol_cmap_colors(colormap: None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+@overload
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]: ...
+
+
+def tol_cmap_colors(
+    colormap: str | None = 'rainbow_PuRd',
+    lut: int | None = None,
+) -> tuple[str, ...] | tuple[tuple[str, ...], str, Literal['linear', 'discrete']]:
     """
     Return (colors, bad_hex, mode) for an ordered colormap without requiring matplotlib.
 
@@ -1055,7 +1097,7 @@ def tol_cmap_colors(colormap='rainbow_PuRd', lut=None):
     raise ValueError(f"Unknown colormap {colormap!r}. Known colormaps: {CMAP_NAMES}")
 
 
-def discretemap(colormap, hexclrs):
+def discretemap(colormap: str, hexclrs: Iterable[str]) -> LinearSegmentedColormap:
     """
     Produce a matplotlib colormap from a list of discrete colours without interpolation.
     Requires matplotlib and numpy.
@@ -1065,7 +1107,7 @@ def discretemap(colormap, hexclrs):
 
     clrs = to_rgba_array(list(hexclrs))
     clrs = np.vstack([clrs[0], clrs, clrs[-1]])
-    cdict = {}
+    cdict: dict[Literal['red', 'green', 'blue'], list[tuple[float, float, float]]] = {}
     for ki, key in enumerate(('red', 'green', 'blue')):
         cdict[key] = [
             (i / (len(clrs) - 2.0), float(clrs[i, ki]), float(clrs[i + 1, ki]))
@@ -1074,14 +1116,30 @@ def discretemap(colormap, hexclrs):
     return LinearSegmentedColormap(colormap, cdict)
 
 
-def tol_cmap(colormap=None, lut=None):
+@overload
+def tol_cmap(colormap: None = None, lut: None = None) -> tuple[str, ...]: ...
+@overload
+def tol_cmap(colormap: str, lut: int | None = None) -> LinearSegmentedColormap: ...
+@overload
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap: ...
+
+
+def tol_cmap(
+    colormap: str | None = None,
+    lut: int | None = None,
+) -> tuple[str, ...] | LinearSegmentedColormap:
     """
     Return a matplotlib colormap for ordered data (continuous or discrete).
     When 'colormap' is None, returns 'OFFICIAL_CMAP_NAMES'.
     Requires matplotlib (imported lazily).
     """
     if colormap is None:
-        return tol_cmap_colors(None, lut=lut)
+        if lut is not None:
+            tol_cmap_colors(None, lut=lut)
+        return OFFICIAL_CMAP_NAMES
     clrs, bad, mode = tol_cmap_colors(colormap, lut=lut)
     from matplotlib.colors import LinearSegmentedColormap
 
