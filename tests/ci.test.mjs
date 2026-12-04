@@ -1532,11 +1532,39 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
     assert.match(pubStep.run, /npm publish --tag "\$DIST_TAG"/);
   }
 
+  const reqsText = readFileSync(join(root, 'requirements-ci.txt'), 'utf8');
+  const buildPinMatch = reqsText.match(/^build==([^\s#]+)\s*$/m);
+  const hatchlingPinMatch = reqsText.match(/^hatchling==([^\s#]+)\s*$/m);
+  assert.ok(buildPinMatch, 'Expected pinned build==<ver> in requirements-ci.txt');
+  assert.ok(hatchlingPinMatch, 'Expected pinned hatchling==<ver> in requirements-ci.txt');
+
   const pypiSteps = releaseDoc?.jobs?.['publish-pypi']?.steps || [];
+  const pypiInstall = pypiSteps.find((s) => s.name === 'Install build tool');
+  assert.ok(pypiInstall, 'Expected Install build tool step in publish-pypi');
+  const installRun = (pypiInstall.run || '').trim();
+  assert.match(
+    installRun,
+    /\bpython -m pip install --upgrade pip==[0-9]+(?:\.[0-9]+)*\b/,
+    'Expected publish-pypi Install build tool to pin pip==<ver>',
+  );
+  assert.ok(
+    installRun.includes(`build==${buildPinMatch[1]}`),
+    `Expected publish-pypi Install build tool to pin build==${buildPinMatch[1]} aligned with requirements-ci.txt`,
+  );
+  assert.ok(
+    installRun.includes(`hatchling==${hatchlingPinMatch[1]}`),
+    `Expected publish-pypi Install build tool to pin hatchling==${hatchlingPinMatch[1]} aligned with requirements-ci.txt`,
+  );
+
   const pypiBuild = pypiSteps.find((s) => s.name === 'Build sdist and wheel');
   assert.ok(pypiBuild, 'Expected Build sdist and wheel step in publish-pypi');
   assert.match(pypiBuild.run || '', /SOURCE_DATE_EPOCH="\$\(git log -1 --format=%ct\)"/);
   assert.match(pypiBuild.run || '', /export SOURCE_DATE_EPOCH/);
+  assert.match(
+    pypiBuild.run || '',
+    /python -m build --no-isolation --outdir dist_pypi\//,
+    'Expected publish-pypi Build sdist and wheel to invoke python -m build --no-isolation --outdir dist_pypi/',
+  );
 
   const pypiPreCheck = pypiSteps.find((s) => s.name === 'Check existing PyPI release');
   assert.ok(pypiPreCheck, 'Expected Check existing PyPI release step in publish-pypi');
@@ -1622,7 +1650,16 @@ function spawnPython(args, options) {
   return res;
 }
 
-function runPypiDigestVerifier(verifyScript, { distFiles, pypiUrls }) {
+function runPypiDigestVerifier(
+  verifyScript,
+  {
+    distFiles,
+    pypiUrls,
+    projectName = 'tol-palettes',
+    projectVersion = '1.0.0a1',
+    expectedUrl = `https://pypi.org/pypi/${projectName}/${projectVersion}/json`,
+  },
+) {
   const wrapper = [
     'import io, json, os, time, urllib.request',
     'expected_url = os.environ["TOL_EXPECTED_URL"]',
@@ -1637,7 +1674,7 @@ function runPypiDigestVerifier(verifyScript, { distFiles, pypiUrls }) {
 
   return withTempFixture(
     {
-      'pyproject.toml': '[project]\nname = "tol-palettes"\nversion = "1.0.0a1"\n',
+      'pyproject.toml': `[project]\nname = "${projectName}"\nversion = "${projectVersion}"\n`,
     },
     (dir) => {
       const distDir = join(dir, 'dist_pypi');
@@ -1652,7 +1689,7 @@ function runPypiDigestVerifier(verifyScript, { distFiles, pypiUrls }) {
           ...process.env,
           TOL_VERIFY_SCRIPT: verifyScript,
           TOL_MOCK_PYPI_JSON: JSON.stringify({ urls: pypiUrls }),
-          TOL_EXPECTED_URL: 'https://pypi.org/pypi/tol-palettes/1.0.0a1/json',
+          TOL_EXPECTED_URL: expectedUrl,
         },
       });
     },
@@ -1754,6 +1791,41 @@ test('release.yml Verify PyPI published digests ignores .publish.attestation sid
   });
   assert.equal(missingRemoteRes.status, 1, 'Expected missing distribution on PyPI to exit 1');
   assert.match(missingRemoteRes.stdout || '', /PyPI digest verification failed:.*missing on PyPI: tol_palettes-1\.0\.0a1\.tar\.gz/);
+
+  // Positive: normalizes PEP 503 name (Tol.Palettes -> tol_palettes) and PEP 440 version (1.0.0-rc.1 -> 1.0.0rc1)
+  const rcWhlName = 'tol_palettes-1.0.0rc1-py3-none-any.whl';
+  const rcSdistName = 'tol_palettes-1.0.0rc1.tar.gz';
+  const normRes = runPypiDigestVerifier(verifyScript, {
+    projectName: 'Tol.Palettes',
+    projectVersion: '1.0.0-rc.1',
+    expectedUrl: 'https://pypi.org/pypi/Tol.Palettes/1.0.0rc1/json',
+    distFiles: {
+      [rcWhlName]: whlBytes,
+      [rcSdistName]: sdistBytes,
+    },
+    pypiUrls: [
+      { filename: rcWhlName, digests: { sha256: whlSha } },
+      { filename: rcSdistName, digests: { sha256: sdistSha } },
+    ],
+  });
+  assert.equal(normRes.status, 0, `Expected normalized name/version check to pass: ${normRes.stdout}\n${normRes.stderr}`);
+
+  // Negative: multiple matching PEP 427 wheels fail closed (must be strictly 1 wheel and 1 sdist)
+  const dupWhlName = 'tol_palettes-1.0.0a1-cp312-cp312-manylinux_2_17_x86_64.whl';
+  const dupWhlRes = runPypiDigestVerifier(verifyScript, {
+    distFiles: {
+      [whlName]: whlBytes,
+      [dupWhlName]: whlBytes,
+      [sdistName]: sdistBytes,
+    },
+    pypiUrls: [
+      { filename: whlName, digests: { sha256: whlSha } },
+      { filename: dupWhlName, digests: { sha256: whlSha } },
+      { filename: sdistName, digests: { sha256: sdistSha } },
+    ],
+  });
+  assert.equal(dupWhlRes.status, 1, 'Expected multiple matching wheels to exit 1');
+  assert.match(dupWhlRes.stdout || '', /Expected strictly 1 matching wheel and 1 matching sdist in dist_pypi\//);
 });
 
 function buildReleaseFixture({
