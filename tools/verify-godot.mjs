@@ -19,7 +19,7 @@ export const RM_RETRY_OPTIONS = Object.freeze({
   retryDelay: 100,
 });
 
-const VERIFY_GD = `extends SceneTree
+export const VERIFY_GD = `extends SceneTree
 
 const TolPalettes = preload("res://addons/tol_palettes/tol_palettes.gd")
 
@@ -33,7 +33,51 @@ func _fail(msg: String) -> void:
 \tquit(1)
 
 
+func _verify_uid(uid_text: String, expected_path: String) -> Resource:
+\tif uid_text.is_empty() or not uid_text.begins_with("uid://"):
+\t\t_fail("Missing or malformed uid:// string for " + expected_path + ": " + uid_text)
+\t\treturn null
+\tvar uid_id: int = ResourceUID.text_to_id(uid_text)
+\tif uid_id == ResourceUID.INVALID_ID:
+\t\t_fail("ResourceUID.text_to_id returned INVALID_ID for " + expected_path + " (" + uid_text + ")")
+\t\treturn null
+\tvar canonical_uid: String = ResourceUID.id_to_text(uid_id)
+\tif canonical_uid != uid_text:
+\t\t_fail("Non-canonical uid:// string for " + expected_path + ": got " + uid_text + ", canonical " + canonical_uid)
+\t\treturn null
+\tif not ResourceUID.has_id(uid_id):
+\t\t_fail("ResourceUID.has_id is false for " + expected_path + " (" + uid_text + ")")
+\t\treturn null
+\tvar resolved_path: String = ResourceUID.get_id_path(uid_id)
+\tif resolved_path != expected_path:
+\t\t_fail("ResourceUID.get_id_path mismatch for " + uid_text + ": got " + resolved_path + ", want " + expected_path)
+\t\treturn null
+\tvar res_by_uid: Resource = ResourceLoader.load(uid_text)
+\tif res_by_uid == null:
+\t\t_fail("ResourceLoader.load failed for UID " + uid_text + " (" + expected_path + ")")
+\t\treturn null
+\treturn res_by_uid
+
+
 func _init() -> void:
+\tvar gd_path := "res://addons/tol_palettes/tol_palettes.gd"
+\tvar gd_uid_path := "res://addons/tol_palettes/tol_palettes.gd.uid"
+\tvar gd_uid_text := FileAccess.get_file_as_string(gd_uid_path).strip_edges()
+\tif gd_uid_text.is_empty():
+\t\t_fail("Failed to read " + gd_uid_path)
+\t\treturn
+\tvar gd_res := _verify_uid(gd_uid_text, gd_path)
+\tif gd_res == null:
+\t\treturn
+\tif gd_res != TolPalettes:
+\t\t_fail("UID-loaded tol_palettes.gd does not match preloaded TolPalettes script")
+\t\treturn
+
+\tvar tres_header_re := RegEx.new()
+\tif tres_header_re.compile('^\\\\[gd_resource\\\\b[^\\\\]]*\\\\buid="([^"]+)"') != OK:
+\t\t_fail("Failed to compile .tres header UID regex")
+\t\treturn
+
 \tvar raw := FileAccess.get_file_as_string("res://schemes.json")
 \tif raw.is_empty():
 \t\t_fail("Failed to read res://schemes.json")
@@ -54,9 +98,25 @@ func _init() -> void:
 \t\texpected_all.append_array(expected_extras)
 
 \t\tvar tres_path := "res://addons/tol_palettes/" + id + ".tres"
+\t\tvar tres_raw := FileAccess.get_file_as_string(tres_path)
+\t\tif tres_raw.is_empty():
+\t\t\t_fail("Failed to read " + tres_path)
+\t\t\treturn
+\t\tvar tres_header := tres_raw.get_slice("\\n", 0).strip_edges()
+\t\tvar uid_match: RegExMatch = tres_header_re.search(tres_header)
+\t\tif uid_match == null:
+\t\t\t_fail("Missing uid:// header in " + tres_path)
+\t\t\treturn
+\t\tvar tres_uid_text: String = uid_match.get_string(1)
+\t\tvar res_by_uid := _verify_uid(tres_uid_text, tres_path)
+\t\tif res_by_uid == null:
+\t\t\treturn
 \t\tvar res := ResourceLoader.load(tres_path)
 \t\tif res == null:
 \t\t\t_fail("Failed to load " + tres_path)
+\t\t\treturn
+\t\tif res_by_uid != res:
+\t\t\t_fail("UID-loaded resource mismatch for " + tres_path)
 \t\t\treturn
 \t\tvar tres_colors: PackedColorArray = res.get("colors")
 \t\tif tres_colors.size() != expected_all.size():
@@ -159,6 +219,43 @@ func _init() -> void:
 \tquit(0)
 `;
 
+function runGodotStep(godotBin, args, { timeoutMs, maxBuffer, spawnFn, requireVerifiedOk }) {
+  const res = spawnFn(godotBin, args, {
+    encoding: 'utf8',
+    shell: false,
+    timeout: timeoutMs,
+    maxBuffer,
+  });
+  if (res.error) {
+    if (res.error.code === 'ETIMEDOUT') {
+      const timedOutOutput = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
+      throw new Error(
+        `Godot verification timed out after ${timeoutMs}ms (${godotBin})${timedOutOutput ? `:\n${timedOutOutput}` : '.'}`,
+      );
+    }
+    if (res.error.code === 'ENOBUFS') {
+      throw new Error(
+        `Godot verification output exceeded maxBuffer (${maxBuffer} bytes) for "${godotBin}".`,
+      );
+    }
+    throw new Error(
+      `Failed to execute Godot binary "${godotBin}": ${res.error.message}. Set GODOT_BIN=/path/to/godot4 and re-run \`npm run verify:godot\`.`,
+    );
+  }
+
+  const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
+  const hasUidWarning = /(?:warning|error).*uid:\/\/|uid:\/\/.*(?:invalid|rewrit|unrecognized|not found)/i.test(combined);
+  if (hasUidWarning) {
+    throw new Error(`Godot emitted uid:// warning or error:\n${combined}`);
+  }
+  if (res.status !== 0 || (requireVerifiedOk && !combined.includes('VERIFIED_OK:'))) {
+    const exitDetail =
+      res.status !== null && res.status !== undefined ? `exit ${res.status}` : `signal ${res.signal ?? 'unknown'}`;
+    throw new Error(`Godot verification failed (${exitDetail}):\n${combined}`);
+  }
+  return combined.trim();
+}
+
 export function verifyGodot({
   godotBin = process.env.GODOT_BIN || 'godot',
   baseDir = root,
@@ -191,44 +288,18 @@ export function verifyGodot({
     );
     writeFileSync(join(tempDir, 'verify.gd'), VERIFY_GD);
 
-    const res = spawnFn(
-      godotBin,
-      ['--headless', '--quit', '--path', tempDir, '--script', 'res://verify.gd'],
-      {
-        encoding: 'utf8',
-        shell: false,
-        timeout: timeoutMs,
-        maxBuffer,
-      },
-    );
-    if (res.error) {
-      if (res.error.code === 'ETIMEDOUT') {
-        const timedOutOutput = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
-        throw new Error(
-          `Godot verification timed out after ${timeoutMs}ms (${godotBin})${timedOutOutput ? `:\n${timedOutOutput}` : '.'}`,
-        );
-      }
-      if (res.error.code === 'ENOBUFS') {
-        throw new Error(
-          `Godot verification output exceeded maxBuffer (${maxBuffer} bytes) for "${godotBin}".`,
-        );
-      }
-      throw new Error(
-        `Failed to execute Godot binary "${godotBin}": ${res.error.message}. Set GODOT_BIN=/path/to/godot4 and re-run \`npm run verify:godot\`.`,
-      );
-    }
-
-    const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
-    const hasUidWarning = /(?:warning|error).*uid:\/\/|uid:\/\/.*(?:invalid|rewrit|unrecognized|not found)/i.test(combined);
-    if (hasUidWarning) {
-      throw new Error(`Godot emitted uid:// warning or error:\n${combined}`);
-    }
-    if (res.status !== 0 || !combined.includes('VERIFIED_OK:')) {
-      const exitDetail =
-        res.status !== null && res.status !== undefined ? `exit ${res.status}` : `signal ${res.signal ?? 'unknown'}`;
-      throw new Error(`Godot verification failed (${exitDetail}):\n${combined}`);
-    }
-    return combined.trim();
+    runGodotStep(godotBin, ['--headless', '--import', '--path', tempDir], {
+      timeoutMs,
+      maxBuffer,
+      spawnFn,
+      requireVerifiedOk: false,
+    });
+    return runGodotStep(godotBin, ['--headless', '--quit', '--path', tempDir, '--script', 'res://verify.gd'], {
+      timeoutMs,
+      maxBuffer,
+      spawnFn,
+      requireVerifiedOk: true,
+    });
   } finally {
     rmSync(tempDir, RM_RETRY_OPTIONS);
   }
