@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSchemes } from '../tools/validate.mjs';
@@ -10,9 +11,9 @@ import { generatePyModule } from '../tools/generate-py.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pyPath = join(root, 'dist', 'py', 'tol_palettes.py');
 
-function runPython(code) {
+function runPython(code, args = []) {
   try {
-    return execFileSync('python3', ['-c', code], {
+    return execFileSync('python3', ['-c', code, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -24,7 +25,7 @@ function runPython(code) {
 
     if (isWindowsShimOrNotFound) {
       try {
-        return execFileSync('python', ['-c', code], {
+        return execFileSync('python', ['-c', code, ...args], {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
         });
@@ -160,7 +161,7 @@ test('dist/py/tol_palettes.py is deterministic and carries the BSD notice and at
 test('dist/py/tol_palettes.py executes in Python and matches official tol_colors.py values + site-only schemes', () => {
   const pyCheck = `
 import json, sys
-sys.path.insert(0, ${JSON.stringify(join(root, 'dist', 'py'))})
+sys.path.insert(0, sys.argv[1])
 import tol_palettes as tp
 
 out = {
@@ -195,7 +196,7 @@ for lut in range(1, max_lut + 1):
 print(json.dumps(out))
 `;
 
-  const stdout = runPython(pyCheck);
+  const stdout = runPython(pyCheck, [join(root, 'dist', 'py')]);
   const result = JSON.parse(stdout);
 
   assert.equal(result.schemes_count, 22);
@@ -237,7 +238,7 @@ test('tol_cmap() and discretemap() execute against real matplotlib across all 22
   const pyScript = `
 import sys
 import numpy as np
-sys.path.insert(0, ${JSON.stringify(join(root, 'dist', 'py'))})
+sys.path.insert(0, sys.argv[1])
 import tol_palettes as tp
 from matplotlib.colors import to_rgba
 
@@ -325,7 +326,7 @@ assert len(all_ids - covered) == 0, f"Uncovered schemes: {all_ids - covered}"
 print("OK")
 `;
 
-  const stdout = runPython(pyScript);
+  const stdout = runPython(pyScript, [join(root, 'dist', 'py')]);
   assert.equal(stdout.trim(), 'OK');
 });
 
@@ -343,7 +344,7 @@ test('tol_palettes.py exports PEP 440 __version__ and registers it in __all__', 
   const pyScript = `
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(r"${pyPath}").parent))
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
 import tol_palettes as tp
 
 assert hasattr(tp, '__version__'), "tol_palettes must export __version__"
@@ -351,7 +352,7 @@ assert tp.__version__ == '${expectedPep440}', f"Version mismatch: {tp.__version_
 assert '__version__' in tp.__all__, "__version__ must be listed in __all__"
 print("OK")
 `;
-  const stdout = runPython(pyScript);
+  const stdout = runPython(pyScript, [pyPath]);
   assert.equal(stdout.trim(), 'OK');
 });
 
@@ -373,4 +374,221 @@ test('generatePyModule validates version option strictly and fails closed on inv
   assert.throws(() => generatePyModule(undefined, { version: '1.0.0-invalid' }), /Invalid version option/);
   assert.throws(() => generatePyModule(undefined, { version: 'v1.0.0' }), /Invalid version option/);
   assert.throws(() => generatePyModule(undefined, { version: '' }), /Invalid version option/);
+});
+
+test('SCHEMES and internal mappings use MappingProxyType and pre-defined namedtuples are pickle-safe singletons', () => {
+  const pyScript = `
+import pickle, sys
+from operator import setitem
+from types import MappingProxyType
+sys.path.insert(0, sys.argv[1])
+import tol_palettes as tp
+
+def assert_immutable(fn):
+    try:
+        fn()
+    except TypeError:
+        return
+    raise AssertionError("Expected TypeError on mutation")
+
+# 1. MappingProxyType and tuple immutability for SCHEMES, nested fields, and internal dicts
+assert isinstance(tp.SCHEMES, MappingProxyType)
+for sid, scheme in tp.SCHEMES.items():
+    assert isinstance(scheme, MappingProxyType), f"SCHEMES[{sid!r}] must be MappingProxyType"
+    assert_immutable(lambda s=scheme: setitem(s, 'id', 'mutated'))
+    assert isinstance(scheme['colors'], tuple), f"SCHEMES[{sid!r}]['colors'] must be tuple"
+    assert all(isinstance(c, str) for c in scheme['colors'])
+    assert_immutable(lambda s=scheme: setitem(s['colors'], 0, '#000000'))
+    if 'extras' in scheme:
+        assert isinstance(scheme['extras'], tuple), f"SCHEMES[{sid!r}]['extras'] must be tuple"
+        assert all(isinstance(c, str) for c in scheme['extras'])
+        assert_immutable(lambda s=scheme: setitem(s['extras'], 0, '#000000'))
+
+assert_immutable(lambda: setitem(tp.SCHEMES, 'new_scheme', {}))
+
+assert isinstance(tp._NAMED_CSETS, MappingProxyType)
+assert_immutable(lambda: setitem(tp._NAMED_CSETS, 'new', ()))
+assert isinstance(tp._UNNAMED_CSETS, MappingProxyType)
+assert_immutable(lambda: setitem(tp._UNNAMED_CSETS, 'new', ()))
+for uname, uvals in tp._UNNAMED_CSETS.items():
+    assert isinstance(uvals, tuple), f"_UNNAMED_CSETS[{uname!r}] must be tuple"
+    assert_immutable(lambda u=uvals: setitem(u, 0, '#000000'))
+
+assert isinstance(tp._CMAPS, MappingProxyType)
+assert_immutable(lambda: setitem(tp._CMAPS, 'new', {}))
+for cname, centry in tp._CMAPS.items():
+    assert isinstance(centry, MappingProxyType), f"_CMAPS[{cname!r}] must be MappingProxyType"
+    assert_immutable(lambda c=centry: setitem(c, 'bad', '#000000'))
+    assert isinstance(centry['colors'], tuple), f"_CMAPS[{cname!r}]['colors'] must be tuple"
+    assert_immutable(lambda c=centry: setitem(c['colors'], 0, '#000000'))
+
+assert isinstance(tp._RAINBOW_DISCRETE_BAD, MappingProxyType)
+assert_immutable(lambda: setitem(tp._RAINBOW_DISCRETE_BAD, 'new', '#000000'))
+assert isinstance(tp._RAINBOW_DISCRETE_LUT, tuple)
+assert all(isinstance(row, tuple) and all(isinstance(idx, int) for idx in row) for row in tp._RAINBOW_DISCRETE_LUT)
+
+# 2. Pre-defined module-level namedtuple classes, zero per-call allocation, and pickle round-trip
+expected_classes = {
+    'bright': 'BrightCset',
+    'high-contrast': 'HighContrastCset',
+    'vibrant': 'VibrantCset',
+    'muted': 'MutedCset',
+    'medium-contrast': 'MediumContrastCset',
+    'light': 'LightCset',
+}
+for name, cls_name in expected_classes.items():
+    cls = getattr(tp, cls_name)
+    first = tp.tol_cset(name)
+    second = tp.tol_cset(name)
+    assert type(first) is cls, f"{name} type mismatch: {type(first)} != {cls}"
+    assert first is second, f"tol_cset({name!r}) must return pre-defined singleton without per-call allocation"
+    for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+        roundtrip = pickle.loads(pickle.dumps(first, protocol=proto))
+        assert roundtrip == first and type(roundtrip) is cls
+
+print("OK")
+`;
+  const stdout = runPython(pyScript, [join(root, 'dist', 'py')]);
+  assert.equal(stdout.trim(), 'OK');
+});
+
+test('tol_cmap_colors() and tol_cmap() enforce strict TypeError and ValueError lut guards', () => {
+  const pyScript = `
+import sys
+sys.path.insert(0, sys.argv[1])
+import tol_palettes as tp
+
+class IntSubclass(int):
+    pass
+
+def assert_raises(exc_type, fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+    except exc_type:
+        return
+    raise AssertionError(f"Expected {exc_type.__name__} for {fn.__name__}{args!r} {kwargs!r}")
+
+for fn in (tp.tol_cmap_colors, tp.tol_cmap):
+    # bool / int-subclass / non-int lut -> TypeError (including on rainbow_discrete, non-LUT cmaps, and None)
+    for bad_type_lut in (True, False, IntSubclass(5), 3.5, '5', [], {}):
+        assert_raises(TypeError, fn, 'rainbow_discrete', lut=bad_type_lut)
+        assert_raises(TypeError, fn, 'rainbow-discrete', lut=bad_type_lut)
+        assert_raises(TypeError, fn, 'sunset', lut=bad_type_lut)
+        assert_raises(TypeError, fn, None, lut=bad_type_lut)
+
+    # Out-of-range int lut on rainbow_discrete -> ValueError
+    for bad_range_lut in (-5, 0, 24, 999):
+        assert_raises(ValueError, fn, 'rainbow_discrete', lut=bad_range_lut)
+        assert_raises(ValueError, fn, 'rainbow-discrete', lut=bad_range_lut)
+
+    # Non-None int lut on non-LUT colormaps or None -> ValueError
+    for non_lut_cmap in ('sunset', 'sunset_discrete', 'BuRd', 'banded_12', 'incandescent', None):
+        assert_raises(ValueError, fn, non_lut_cmap, lut=5)
+        assert_raises(ValueError, fn, non_lut_cmap, lut=22)
+
+# Valid boundary calls remain intact
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=1)[0]) == 1
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=23)[0]) == 23
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=None)[0]) == 22
+assert tp.tol_cmap_colors(None) == tp.OFFICIAL_CMAP_NAMES
+assert tp.tol_cmap(None) == tp.OFFICIAL_CMAP_NAMES
+print("OK")
+`;
+  const stdout = runPython(pyScript, [join(root, 'dist', 'py')]);
+  assert.equal(stdout.trim(), 'OK');
+});
+
+test('pyproject.toml requires Python >=3.11 and built wheel contains PEP 561 tol_palettes/__init__.py and tol_palettes/py.typed', (t) => {
+  const pyToml = readFileSync(join(root, 'pyproject.toml'), 'utf8');
+  assert.match(pyToml, /^requires-python\s*=\s*["']>=3\.11["']/m);
+  for (const ver of ['3.11', '3.12', '3.13', '3.14']) {
+    assert.match(pyToml, new RegExp(`Programming Language :: Python :: ${ver.replace('.', '\\.')}`));
+  }
+  assert.doesNotMatch(pyToml, /Programming Language :: Python :: 3\.(?:9|10)\b/);
+
+  try {
+    runPython('import build, hatchling');
+  } catch (err) {
+    if (process.env.GITHUB_ACTIONS) {
+      throw err;
+    }
+    t.skip('Python build and/or hatchling modules are not installed in this environment; skipping wheel build verification.');
+    return;
+  }
+
+  const tmpOut = mkdtempSync(join(tmpdir(), 'tol-py-wheel-'));
+  try {
+    const pyScript = `
+import subprocess, sys, zipfile
+from pathlib import Path
+
+root = Path(sys.argv[1])
+out_dir = Path(sys.argv[2])
+
+build_res = subprocess.run(
+    [sys.executable, '-m', 'build', '--wheel', '--no-isolation', '--outdir', str(out_dir)],
+    cwd=str(root),
+    capture_output=True,
+    text=True,
+)
+if build_res.returncode != 0:
+    sys.stderr.write(
+        f"python -m build failed with exit code {build_res.returncode}:\\n"
+        f"stdout:\\n{build_res.stdout}\\nstderr:\\n{build_res.stderr}\\n"
+    )
+    sys.exit(build_res.returncode)
+
+wheels = list(out_dir.glob('*.whl'))
+assert len(wheels) == 1, f"Expected 1 wheel, got {wheels}"
+
+with zipfile.ZipFile(wheels[0], 'r') as zf:
+    names = set(zf.namelist())
+    assert 'tol_palettes/__init__.py' in names, f"Missing tol_palettes/__init__.py in {names}"
+    assert 'tol_palettes/py.typed' in names, f"Missing tol_palettes/py.typed in {names}"
+    assert 'tol_palettes.py' not in names, "Unexpected flat tol_palettes.py in wheel"
+    assert zf.read('tol_palettes/py.typed') == b'', "py.typed must be empty"
+    assert zf.read('tol_palettes/__init__.py') == (root / 'dist' / 'py' / 'tol_palettes.py').read_bytes()
+
+    metadata_names = [n for n in names if n.endswith('.dist-info/METADATA')]
+    assert len(metadata_names) == 1, f"Expected 1 METADATA entry, got {metadata_names}"
+    metadata = zf.read(metadata_names[0]).decode('utf-8')
+    assert 'Requires-Python: >=3.11' in metadata, "Missing Requires-Python >=3.11 in METADATA"
+    for ver in ('3.11', '3.12', '3.13', '3.14'):
+        assert f'Classifier: Programming Language :: Python :: {ver}' in metadata, f"Missing Python {ver} classifier"
+    assert 'Classifier: Programming Language :: Python :: 3.9' not in metadata
+    assert 'Classifier: Programming Language :: Python :: 3.10' not in metadata
+
+    extract_dir = out_dir / 'extracted'
+    zf.extractall(extract_dir)
+
+import_res = subprocess.run(
+    [
+        sys.executable,
+        '-c',
+        (
+            'import os, sys; from types import MappingProxyType; '
+            'sys.path.insert(0, sys.argv[1]); '
+            'import tol_palettes as tp; '
+            'assert os.path.basename(tp.__file__) == "__init__.py"; '
+            'assert isinstance(tp.SCHEMES, MappingProxyType); '
+            'assert len(tp.tol_cset("bright").blue) == 7'
+        ),
+        str(extract_dir),
+    ],
+    capture_output=True,
+    text=True,
+)
+if import_res.returncode != 0:
+    sys.stderr.write(
+        f"Extracted wheel import check failed with exit code {import_res.returncode}:\\n"
+        f"stdout:\\n{import_res.stdout}\\nstderr:\\n{import_res.stderr}\\n"
+    )
+    sys.exit(import_res.returncode)
+print("OK")
+`;
+    const stdout = runPython(pyScript, [root, tmpOut]);
+    assert.equal(stdout.trim(), 'OK');
+  } finally {
+    rmSync(tmpOut, { recursive: true, force: true });
+  }
 });
