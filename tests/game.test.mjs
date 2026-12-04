@@ -113,6 +113,16 @@ test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .u
 
   const gd = readFileSync(join(godotDir, 'tol_palettes.gd'), 'utf8');
   assert.match(gd, /class_name TolPalettes/);
+
+  // Assert SCHEMES is declared as static var (not const) and frozen recursively in _static_init()
+  assert.doesNotMatch(gd, /^const SCHEMES\b/m);
+  assert.match(gd, /^static var SCHEMES: Dictionary = \{/m);
+  assert.match(
+    gd,
+    /static func _make_read_only_recursive\(value: Variant\) -> void:\n\tif value is Dictionary:\n\t\tvar dict: Dictionary = value\n\t\tfor key in dict:\n\t\t\t_make_read_only_recursive\(dict\[key\]\)\n\t\tdict\.make_read_only\(\)\n\telif value is Array:\n\t\tvar arr: Array = value\n\t\tfor item in arr:\n\t\t\t_make_read_only_recursive\(item\)\n\t\tarr\.make_read_only\(\)/,
+  );
+  assert.match(gd, /static func _static_init\(\) -> void:\n\t_make_read_only_recursive\(SCHEMES\)/);
+
   // Named constants exist only for the 6 official module qualitative sets
   const constMatches = [...gd.matchAll(/^const ([A-Z0-9_]+) := Color\("(#[0-9A-F]{6})"\)/gm)];
   const totalNamedInSource = schemes.reduce(
