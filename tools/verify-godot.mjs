@@ -10,6 +10,14 @@ import { isDirectCli } from './path-jail.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+export const DEFAULT_GODOT_TIMEOUT_MS = 30_000;
+export const RM_RETRY_OPTIONS = Object.freeze({
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+});
+
 const VERIFY_GD = `extends SceneTree
 
 const TolPalettes = preload("res://addons/tol_palettes/tol_palettes.gd")
@@ -36,7 +44,7 @@ func _init() -> void:
 \tvar schemes: Dictionary = parsed["schemes"]
 \tvar verified_count := 0
 
-\tfor id in schemes.keys():
+\tfor id: String in schemes.keys():
 \t\tvar s: Dictionary = schemes[id]
 \t\tvar expected_colors: Array = s["colors"]
 \t\tvar expected_extras: Array = s.get("extras", [])
@@ -150,7 +158,15 @@ func _init() -> void:
 \tquit(0)
 `;
 
-export function verifyGodot({ godotBin = process.env.GODOT_BIN || 'godot', baseDir = root } = {}) {
+export function verifyGodot({
+  godotBin = process.env.GODOT_BIN || 'godot',
+  baseDir = root,
+  timeoutMs = DEFAULT_GODOT_TIMEOUT_MS,
+  spawnFn = spawnSync,
+} = {}) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new Error(`Invalid timeoutMs "${timeoutMs}": must be a positive number.`);
+  }
   const addonSrc = join(baseDir, 'dist', 'godot', 'addons', 'tol_palettes');
   const schemesSrc = join(baseDir, 'dist', 'json', 'schemes.json');
   if (!existsSync(addonSrc)) {
@@ -170,11 +186,22 @@ export function verifyGodot({ godotBin = process.env.GODOT_BIN || 'godot', baseD
     );
     writeFileSync(join(tempDir, 'verify.gd'), VERIFY_GD);
 
-    const res = spawnSync(godotBin, ['--headless', '--path', tempDir, '--script', 'res://verify.gd'], {
-      encoding: 'utf8',
-      shell: false,
-    });
+    const res = spawnFn(
+      godotBin,
+      ['--headless', '--quit', '--path', tempDir, '--script', 'res://verify.gd'],
+      {
+        encoding: 'utf8',
+        shell: false,
+        timeout: timeoutMs,
+      },
+    );
     if (res.error) {
+      if (res.error.code === 'ETIMEDOUT') {
+        const timedOutOutput = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
+        throw new Error(
+          `Godot verification timed out after ${timeoutMs}ms (${godotBin})${timedOutOutput ? `:\n${timedOutOutput}` : '.'}`,
+        );
+      }
       throw new Error(
         `Failed to execute Godot binary "${godotBin}": ${res.error.message}. Set GODOT_BIN=/path/to/godot4 and re-run \`npm run verify:godot\`.`,
       );
@@ -186,11 +213,13 @@ export function verifyGodot({ godotBin = process.env.GODOT_BIN || 'godot', baseD
       throw new Error(`Godot emitted uid:// warning or error:\n${combined}`);
     }
     if (res.status !== 0 || !combined.includes('VERIFIED_OK:')) {
-      throw new Error(`Godot verification failed (exit ${res.status}):\n${combined}`);
+      const exitDetail =
+        res.status !== null && res.status !== undefined ? `exit ${res.status}` : `signal ${res.signal ?? 'unknown'}`;
+      throw new Error(`Godot verification failed (${exitDetail}):\n${combined}`);
     }
     return combined.trim();
   } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+    rmSync(tempDir, RM_RETRY_OPTIONS);
   }
 }
 
