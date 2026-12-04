@@ -319,3 +319,104 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 	if scheme.has("lut_bad") and scheme["lut_bad"].has(key):
 		return scheme["lut_bad"][key]
 	return scheme["bad"]
+
+
+static func get_bad(scheme_id: String) -> Color:
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return Color()
+	var scheme: Dictionary = SCHEMES[scheme_id]
+	if not scheme.has("bad"):
+		_report_error("Scheme has no bad-data colour: " + scheme_id)
+		return Color()
+	return scheme["bad"]
+
+
+static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorArray:
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return PackedColorArray()
+	var scheme: Dictionary = SCHEMES[scheme_id]
+	if scheme_id == "rainbow-discrete":
+		var length: int = RAINBOW_DISCRETE_LUT.size() if n == -1 else n
+		return get_discrete_rainbow(length)
+	if n != -1:
+		_report_error("Scheme does not have a LUT and does not accept discrete length n=" + str(n) + ": " + scheme_id)
+		return PackedColorArray()
+	if scheme.has("discrete_indexes"):
+		var base: PackedColorArray = scheme["colors"]
+		var out := PackedColorArray()
+		for idx in scheme["discrete_indexes"]:
+			if idx < 0 or idx >= base.size():
+				_report_error("Discrete index out of bounds for scheme: " + scheme_id)
+				return PackedColorArray()
+			out.append(base[idx])
+		return out
+	return scheme["colors"]
+
+
+static func _resolve_interpolation_stops(scheme_id: String, subrange: String = "") -> PackedColorArray:
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return PackedColorArray()
+	var scheme: Dictionary = SCHEMES[scheme_id]
+	if scheme["interpolation"] == "none":
+		_report_error("Scheme does not support linear interpolation: " + scheme_id)
+		return PackedColorArray()
+	var stops: PackedColorArray = scheme["colors"]
+	if subrange != "":
+		var found := false
+		if scheme.has("subranges"):
+			for sr in scheme["subranges"]:
+				if sr["id"] == subrange:
+					stops = stops.slice(int(sr["from"]), int(sr["to"]) + 1)
+					found = true
+					break
+		if not found:
+			_report_error("Unknown subrange '" + subrange + "' for scheme: " + scheme_id)
+			return PackedColorArray()
+	return stops
+
+
+static func _interpolate_stops(stops: PackedColorArray, t: float) -> Color:
+	if stops.is_empty():
+		return Color()
+	var clamped: float = clampf(t, 0.0, 1.0)
+	var max_index: int = stops.size() - 1
+	if max_index == 0 or clamped == 0.0:
+		return stops[0]
+	if clamped == 1.0:
+		return stops[max_index]
+	var pos: float = clamped * float(max_index)
+	var lo: int = int(floor(pos))
+	var hi: int = int(ceil(pos))
+	if lo == hi:
+		return stops[lo]
+	var frac: float = pos - float(lo)
+	return stops[lo].lerp(stops[hi], frac)
+
+
+static func interpolate(scheme_id: String, t: float, subrange: String = "") -> Color:
+	if is_nan(t) or is_inf(t):
+		_report_error("Expected finite float t in [0, 1] for scheme: " + scheme_id)
+		return Color()
+	var stops := _resolve_interpolation_stops(scheme_id, subrange)
+	if stops.is_empty():
+		return Color()
+	return _interpolate_stops(stops, t)
+
+
+static func sample(scheme_id: String, count: int, subrange: String = "") -> PackedColorArray:
+	if count < 1:
+		_report_error("Sample count must be >= 1, got " + str(count))
+		return PackedColorArray()
+	var stops := _resolve_interpolation_stops(scheme_id, subrange)
+	if stops.is_empty():
+		return PackedColorArray()
+	var out := PackedColorArray()
+	if count == 1:
+		out.append(_interpolate_stops(stops, 0.5))
+		return out
+	for i in range(count):
+		out.append(_interpolate_stops(stops, float(i) / float(count - 1)))
+	return out

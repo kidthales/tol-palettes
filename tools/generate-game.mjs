@@ -252,6 +252,107 @@ static func get_discrete_rainbow_bad(n: int) -> Color:
 \tif scheme.has("lut_bad") and scheme["lut_bad"].has(key):
 \t\treturn scheme["lut_bad"][key]
 \treturn scheme["bad"]
+
+
+static func get_bad(scheme_id: String) -> Color:
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn Color()
+\tvar scheme: Dictionary = SCHEMES[scheme_id]
+\tif not scheme.has("bad"):
+\t\t_report_error("Scheme has no bad-data colour: " + scheme_id)
+\t\treturn Color()
+\treturn scheme["bad"]
+
+
+static func get_discrete_colors(scheme_id: String, n: int = -1) -> PackedColorArray:
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn PackedColorArray()
+\tvar scheme: Dictionary = SCHEMES[scheme_id]
+\tif scheme_id == "rainbow-discrete":
+\t\tvar length: int = RAINBOW_DISCRETE_LUT.size() if n == -1 else n
+\t\treturn get_discrete_rainbow(length)
+\tif n != -1:
+\t\t_report_error("Scheme does not have a LUT and does not accept discrete length n=" + str(n) + ": " + scheme_id)
+\t\treturn PackedColorArray()
+\tif scheme.has("discrete_indexes"):
+\t\tvar base: PackedColorArray = scheme["colors"]
+\t\tvar out := PackedColorArray()
+\t\tfor idx in scheme["discrete_indexes"]:
+\t\t\tif idx < 0 or idx >= base.size():
+\t\t\t\t_report_error("Discrete index out of bounds for scheme: " + scheme_id)
+\t\t\t\treturn PackedColorArray()
+\t\t\tout.append(base[idx])
+\t\treturn out
+\treturn scheme["colors"]
+
+
+static func _resolve_interpolation_stops(scheme_id: String, subrange: String = "") -> PackedColorArray:
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn PackedColorArray()
+\tvar scheme: Dictionary = SCHEMES[scheme_id]
+\tif scheme["interpolation"] == "none":
+\t\t_report_error("Scheme does not support linear interpolation: " + scheme_id)
+\t\treturn PackedColorArray()
+\tvar stops: PackedColorArray = scheme["colors"]
+\tif subrange != "":
+\t\tvar found := false
+\t\tif scheme.has("subranges"):
+\t\t\tfor sr in scheme["subranges"]:
+\t\t\t\tif sr["id"] == subrange:
+\t\t\t\t\tstops = stops.slice(int(sr["from"]), int(sr["to"]) + 1)
+\t\t\t\t\tfound = true
+\t\t\t\t\tbreak
+\t\tif not found:
+\t\t\t_report_error("Unknown subrange '" + subrange + "' for scheme: " + scheme_id)
+\t\t\treturn PackedColorArray()
+\treturn stops
+
+
+static func _interpolate_stops(stops: PackedColorArray, t: float) -> Color:
+\tif stops.is_empty():
+\t\treturn Color()
+\tvar clamped: float = clampf(t, 0.0, 1.0)
+\tvar max_index: int = stops.size() - 1
+\tif max_index == 0 or clamped == 0.0:
+\t\treturn stops[0]
+\tif clamped == 1.0:
+\t\treturn stops[max_index]
+\tvar pos: float = clamped * float(max_index)
+\tvar lo: int = int(floor(pos))
+\tvar hi: int = int(ceil(pos))
+\tif lo == hi:
+\t\treturn stops[lo]
+\tvar frac: float = pos - float(lo)
+\treturn stops[lo].lerp(stops[hi], frac)
+
+
+static func interpolate(scheme_id: String, t: float, subrange: String = "") -> Color:
+\tif is_nan(t) or is_inf(t):
+\t\t_report_error("Expected finite float t in [0, 1] for scheme: " + scheme_id)
+\t\treturn Color()
+\tvar stops := _resolve_interpolation_stops(scheme_id, subrange)
+\tif stops.is_empty():
+\t\treturn Color()
+\treturn _interpolate_stops(stops, t)
+
+
+static func sample(scheme_id: String, count: int, subrange: String = "") -> PackedColorArray:
+\tif count < 1:
+\t\t_report_error("Sample count must be >= 1, got " + str(count))
+\t\treturn PackedColorArray()
+\tvar stops := _resolve_interpolation_stops(scheme_id, subrange)
+\tif stops.is_empty():
+\t\treturn PackedColorArray()
+\tvar out := PackedColorArray()
+\tif count == 1:
+\t\tout.append(_interpolate_stops(stops, 0.5))
+\t\treturn out
+\tfor i in range(count):
+\t\tout.append(_interpolate_stops(stops, float(i) / float(count - 1)))
+\treturn out
 `;
 }
 
