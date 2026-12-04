@@ -55,7 +55,7 @@ const VIBRANT_TEAL := Color("#009988")
 const VIBRANT_GREY := Color("#BBBBBB")
 const VIBRANT_BLACK := Color("#000000")
 
-const SCHEMES: Dictionary = {
+static var SCHEMES: Dictionary = {
 	"banded-12": {
 		"id": "banded-12",
 		"kind": "sequential",
@@ -266,6 +266,23 @@ const RAINBOW_DISCRETE_LUT: Array = [
 	[1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 26, 27, 28],
 	[0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 26, 27, 28],
 ]
+
+
+static func _make_read_only_recursive(value: Variant) -> void:
+	if value is Dictionary:
+		var dict: Dictionary = value
+		for key in dict:
+			_make_read_only_recursive(dict[key])
+		dict.make_read_only()
+	elif value is Array:
+		var arr: Array = value
+		for item in arr:
+			_make_read_only_recursive(item)
+		arr.make_read_only()
+
+
+static func _static_init() -> void:
+	_make_read_only_recursive(SCHEMES)
 
 
 static func _report_error(msg: String) -> void:
