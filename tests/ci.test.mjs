@@ -1384,7 +1384,35 @@ test('release.yml locks tag-guard checkout to target tag ref, pins verify and al
   assert.equal(tagGuardJob?.outputs?.sha, '${{ steps.verify-tag.outputs.sha }}');
   const tgVerifyStep = (tagGuardJob?.steps || []).find((s) => s.name === 'Verify release tag matches project metadata versions');
   assert.equal(tgVerifyStep?.id, 'verify-tag');
-  assert.match(tgVerifyStep?.run || '', /echo "sha=\$\(git rev-parse HEAD\)" >> "\$GITHUB_OUTPUT"/);
+  const tgRun = tgVerifyStep?.run || '';
+  const shaEmitLine = 'echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"';
+  const shaEmitIdx = tgRun.indexOf(shaEmitLine);
+  assert.notEqual(shaEmitIdx, -1, 'Expected tag-guard verify-tag step to emit sha to GITHUB_OUTPUT');
+  assert.equal(
+    tgRun.indexOf('GITHUB_OUTPUT'),
+    tgRun.lastIndexOf('GITHUB_OUTPUT'),
+    'Expected tag-guard verify-tag step to write to GITHUB_OUTPUT strictly once',
+  );
+  const lastExitIdx = tgRun.lastIndexOf('exit 1');
+  assert.notEqual(lastExitIdx, -1, 'Expected fail-closed exit 1 checks in tag-guard verify-tag step');
+  assert.ok(
+    shaEmitIdx > lastExitIdx,
+    'Expected tag-guard to emit sha to GITHUB_OUTPUT only after all fail-closed validation checks pass',
+  );
+  for (const checkMarker of [
+    '[[ "$TAG" =~',
+    'package.json',
+    'pyproject.toml',
+    'CITATION.cff',
+    'dist/godot/addons/tol_palettes/plugin.cfg',
+  ]) {
+    const markerIdx = tgRun.indexOf(checkMarker);
+    assert.notEqual(markerIdx, -1, `Expected "${checkMarker}" validation in tag-guard verify-tag step`);
+    assert.ok(
+      markerIdx < shaEmitIdx,
+      `Expected "${checkMarker}" check to execute before emitting sha to GITHUB_OUTPUT`,
+    );
+  }
 
   const notifySteps = releaseDoc?.jobs?.notify?.steps || [];
   assert.equal(notifySteps.length, 1);
@@ -1504,11 +1532,39 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
     assert.match(pubStep.run, /npm publish --tag "\$DIST_TAG"/);
   }
 
+  const reqsText = readFileSync(join(root, 'requirements-ci.txt'), 'utf8');
+  const buildPinMatch = reqsText.match(/^build==([^\s#]+)\s*$/m);
+  const hatchlingPinMatch = reqsText.match(/^hatchling==([^\s#]+)\s*$/m);
+  assert.ok(buildPinMatch, 'Expected pinned build==<ver> in requirements-ci.txt');
+  assert.ok(hatchlingPinMatch, 'Expected pinned hatchling==<ver> in requirements-ci.txt');
+
   const pypiSteps = releaseDoc?.jobs?.['publish-pypi']?.steps || [];
+  const pypiInstall = pypiSteps.find((s) => s.name === 'Install build tool');
+  assert.ok(pypiInstall, 'Expected Install build tool step in publish-pypi');
+  const installRun = (pypiInstall.run || '').trim();
+  assert.match(
+    installRun,
+    /\bpython -m pip install --upgrade pip==[0-9]+(?:\.[0-9]+)*\b/,
+    'Expected publish-pypi Install build tool to pin pip==<ver>',
+  );
+  assert.ok(
+    installRun.includes(`build==${buildPinMatch[1]}`),
+    `Expected publish-pypi Install build tool to pin build==${buildPinMatch[1]} aligned with requirements-ci.txt`,
+  );
+  assert.ok(
+    installRun.includes(`hatchling==${hatchlingPinMatch[1]}`),
+    `Expected publish-pypi Install build tool to pin hatchling==${hatchlingPinMatch[1]} aligned with requirements-ci.txt`,
+  );
+
   const pypiBuild = pypiSteps.find((s) => s.name === 'Build sdist and wheel');
   assert.ok(pypiBuild, 'Expected Build sdist and wheel step in publish-pypi');
   assert.match(pypiBuild.run || '', /SOURCE_DATE_EPOCH="\$\(git log -1 --format=%ct\)"/);
   assert.match(pypiBuild.run || '', /export SOURCE_DATE_EPOCH/);
+  assert.match(
+    pypiBuild.run || '',
+    /python -m build --no-isolation --outdir dist_pypi\//,
+    'Expected publish-pypi Build sdist and wheel to invoke python -m build --no-isolation --outdir dist_pypi/',
+  );
 
   const pypiPreCheck = pypiSteps.find((s) => s.name === 'Check existing PyPI release');
   assert.ok(pypiPreCheck, 'Expected Check existing PyPI release step in publish-pypi');
@@ -1581,57 +1637,58 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
   }
 });
 
-function spawnPython(args, options) {
-  let res = spawnSync('python3', args, options);
-  const stderr = typeof res.stderr === 'string' ? res.stderr : '';
-  const isMissingOrShim =
-    res.error?.code === 'ENOENT' ||
-    res.status === 9009 ||
-    stderr.includes('Python was not found');
-  if (isMissingOrShim) {
-    res = spawnSync('python', args, options);
+function resolvePythonCommand({
+  candidates = ['python3', 'python'],
+  spawnFn = spawnSync,
+  env,
+  cwd,
+} = {}) {
+  const probeArgs = [
+    '-c',
+    'import sys, tomllib; sys.exit(0 if sys.version_info >= (3, 11) else 2)',
+  ];
+  const probeOptions = { encoding: 'utf8', ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
+  const failures = [];
+  for (const cmd of candidates) {
+    const probe = spawnFn(cmd, probeArgs, probeOptions);
+    const stderr = typeof probe?.stderr === 'string' ? probe.stderr : '';
+    const isMissingOrShim =
+      probe?.error?.code === 'ENOENT' ||
+      probe?.status === 9009 ||
+      stderr.includes('Python was not found');
+    if (!probe?.error && probe?.status === 0) {
+      return cmd;
+    }
+    if (isMissingOrShim) {
+      failures.push(`${cmd}: not found (${probe?.error?.code || `status ${probe?.status}`})`);
+    } else {
+      const detail = probe?.error?.message || stderr.trim() || `exit status ${probe?.status}`;
+      failures.push(`${cmd}: Python >= 3.11 (tomllib) unavailable (${detail})`);
+    }
+  }
+  throw new Error(
+    `Python >= 3.11 (tomllib) is required to run PyPI digest verifier tests, but no compatible interpreter was found (${failures.join('; ')}). Install Python 3.11+ and ensure 'python3' or 'python' is on PATH.`,
+  );
+}
+
+function spawnPython(args, options, runtimeOpts = {}) {
+  const { candidates = ['python3', 'python'], spawnFn = spawnSync } = runtimeOpts;
+  const cmd = resolvePythonCommand({
+    candidates,
+    spawnFn,
+    env: options?.env,
+    cwd: options?.cwd,
+  });
+  const res = spawnFn(cmd, args, options);
+  if (res?.error) {
+    throw new Error(
+      `Python >= 3.11 (tomllib) execution failed using '${cmd}': ${res.error.message}`,
+    );
   }
   return res;
 }
 
-function runPypiDigestVerifier(verifyScript, { distFiles, pypiUrls }) {
-  const wrapper = [
-    'import io, json, os, time, urllib.request',
-    'expected_url = os.environ["TOL_EXPECTED_URL"]',
-    'mock_payload = os.environ["TOL_MOCK_PYPI_JSON"].encode("utf-8")',
-    'def mock_urlopen(url, timeout=15):',
-    '    assert url == expected_url, f"Unexpected PyPI URL: {url} != {expected_url}"',
-    '    return io.BytesIO(mock_payload)',
-    'urllib.request.urlopen = mock_urlopen',
-    'time.sleep = lambda _s: None',
-    'exec(compile(os.environ["TOL_VERIFY_SCRIPT"], "<release.yml:Verify PyPI published digests>", "exec"), {"__name__": "__main__"})',
-  ].join('\n');
-
-  return withTempFixture(
-    {
-      'pyproject.toml': '[project]\nname = "tol-palettes"\nversion = "1.0.0a1"\n',
-    },
-    (dir) => {
-      const distDir = join(dir, 'dist_pypi');
-      mkdirSync(distDir, { recursive: true });
-      for (const [filename, content] of Object.entries(distFiles)) {
-        writeFileSync(join(distDir, filename), content);
-      }
-      return spawnPython(['-c', wrapper], {
-        cwd: dir,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          TOL_VERIFY_SCRIPT: verifyScript,
-          TOL_MOCK_PYPI_JSON: JSON.stringify({ urls: pypiUrls }),
-          TOL_EXPECTED_URL: 'https://pypi.org/pypi/tol-palettes/1.0.0a1/json',
-        },
-      });
-    },
-  );
-}
-
-test('release.yml Verify PyPI published digests ignores .publish.attestation sidecars and fails closed on missing distributions or SHA-256 mismatches', () => {
+function extractPypiVerifyScript() {
   const releaseDoc = parseYaml(readFileSync(join(root, '.github', 'workflows', 'release.yml'), 'utf8'));
   const pypiSteps = releaseDoc?.jobs?.['publish-pypi']?.steps || [];
   const pypiVerify = pypiSteps.find((s) => s.name === 'Verify PyPI published digests');
@@ -1639,7 +1696,177 @@ test('release.yml Verify PyPI published digests ignores .publish.attestation sid
 
   const scriptMatch = (pypiVerify.run || '').match(/python - <<'EOF'\r?\n([\s\S]*?)\r?\nEOF/);
   assert.ok(scriptMatch, 'Expected inline python heredoc in Verify PyPI published digests');
-  const verifyScript = scriptMatch[1];
+  return scriptMatch[1];
+}
+
+function runPypiDigestVerifier(
+  verifyScript,
+  {
+    distFiles,
+    pypiUrls = [],
+    projectName = 'tol-palettes',
+    projectVersion = '1.0.0a1',
+    expectedUrl = `https://pypi.org/pypi/${projectName}/${projectVersion}/json`,
+    urlopenSteps = null,
+    spawnPythonFn = spawnPython,
+  },
+) {
+  const effectiveSteps = urlopenSteps ?? [{ type: 'json', urls: pypiUrls }];
+  const repeatLast = urlopenSteps == null;
+  const wrapper = [
+    'import io, json, os, time, urllib.error, urllib.request',
+    'expected_url = os.environ["TOL_EXPECTED_URL"]',
+    'steps = json.loads(os.environ["TOL_MOCK_URLOPEN_STEPS"])',
+    'repeat_last = os.environ["TOL_MOCK_REPEAT_LAST"] == "1"',
+    'trace_path = os.environ["TOL_MOCK_TRACE_PATH"]',
+    'trace = {"calls": 0, "sleeps": []}',
+    'def write_trace():',
+    '    with open(trace_path, "w", encoding="utf-8") as tf:',
+    '        json.dump(trace, tf)',
+    'write_trace()',
+    'def mock_urlopen(url, timeout=15):',
+    '    assert url == expected_url, f"Unexpected PyPI URL: {url} != {expected_url}"',
+    '    idx = trace["calls"]',
+    '    trace["calls"] += 1',
+    '    write_trace()',
+    '    if idx >= len(steps):',
+    '        if repeat_last and steps:',
+    '            step = steps[-1]',
+    '        else:',
+    '            raise AssertionError(f"Unexpected urlopen call #{idx + 1}; only {len(steps)} step(s) configured")',
+    '    else:',
+    '        step = steps[idx]',
+    '    kind = step["type"]',
+    '    if kind == "json":',
+    '        return io.BytesIO(json.dumps({"urls": step["urls"]}).encode("utf-8"))',
+    '    if kind == "http_error":',
+    '        raise urllib.error.HTTPError(url, int(step["code"]), step.get("msg", "HTTP Error"), {}, None)',
+    '    if kind == "error":',
+    '        raise urllib.error.URLError(step.get("message", "network error"))',
+    '    raise AssertionError(f"Unknown mock urlopen step type: {kind!r}")',
+    'def mock_sleep(seconds):',
+    '    trace["sleeps"].append(seconds)',
+    '    write_trace()',
+    'urllib.request.urlopen = mock_urlopen',
+    'time.sleep = mock_sleep',
+    'exec(compile(os.environ["TOL_VERIFY_SCRIPT"], "<release.yml:Verify PyPI published digests>", "exec"), {"__name__": "__main__"})',
+  ].join('\n');
+
+  return withTempFixture(
+    {
+      'pyproject.toml': `[project]\nname = "${projectName}"\nversion = "${projectVersion}"\n`,
+    },
+    (dir) => {
+      const distDir = join(dir, 'dist_pypi');
+      mkdirSync(distDir, { recursive: true });
+      for (const [filename, content] of Object.entries(distFiles)) {
+        writeFileSync(join(distDir, filename), content);
+      }
+      const tracePath = join(dir, 'mock_trace.json');
+      const res = spawnPythonFn(['-c', wrapper], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          TOL_VERIFY_SCRIPT: verifyScript,
+          TOL_MOCK_URLOPEN_STEPS: JSON.stringify(effectiveSteps),
+          TOL_MOCK_REPEAT_LAST: repeatLast ? '1' : '0',
+          TOL_MOCK_TRACE_PATH: tracePath,
+          TOL_EXPECTED_URL: expectedUrl,
+        },
+      });
+      const stderr = typeof res?.stderr === 'string' ? res.stderr : '';
+      const isUnavailable =
+        !res ||
+        Boolean(res.error) ||
+        res.status === null ||
+        res.status === 9009 ||
+        stderr.includes('Python was not found') ||
+        stderr.includes("No module named 'tomllib'");
+      if (isUnavailable) {
+        const reason = res?.error?.message || stderr.trim() || `status ${res?.status ?? 'unknown'}`;
+        throw new Error(
+          `Python >= 3.11 (tomllib) is unavailable for runPypiDigestVerifier (${reason}). Install Python 3.11+ and ensure 'python3' or 'python' is on PATH.`,
+        );
+      }
+      let mockTrace = { calls: 0, sleeps: [] };
+      if (existsSync(tracePath)) {
+        mockTrace = JSON.parse(readFileSync(tracePath, 'utf8'));
+      }
+      return { ...res, mockTrace };
+    },
+  );
+}
+
+test('spawnPython and runPypiDigestVerifier fall back across candidates and fail closed when Python >= 3.11 (tomllib) is unavailable', () => {
+  const fallbackCases = [
+    {
+      name: 'ENOENT on python3',
+      python3Probe: { status: null, error: Object.assign(new Error('spawnSync python3 ENOENT'), { code: 'ENOENT' }), stderr: '' },
+    },
+    {
+      name: 'Windows Store shim status 9009 on python3',
+      python3Probe: { status: 9009, stderr: 'Python was not found; run without arguments to install from the Microsoft Store' },
+    },
+    {
+      name: 'Python < 3.11 / missing tomllib on python3',
+      python3Probe: { status: 2, stderr: "ModuleNotFoundError: No module named 'tomllib'" },
+    },
+  ];
+
+  for (const tc of fallbackCases) {
+    const calls = [];
+    const mockSpawn = (cmd, args) => {
+      calls.push({ cmd, args });
+      if (args[0] === '-c' && args[1].includes('import sys, tomllib')) {
+        return cmd === 'python3' ? tc.python3Probe : { status: 0, stdout: '', stderr: '' };
+      }
+      return { status: 0, stdout: 'ran-ok', stderr: '' };
+    };
+    const res = spawnPython(['-c', 'print("ok")'], { encoding: 'utf8' }, { spawnFn: mockSpawn });
+    assert.equal(res.status, 0, `Expected fallback to succeed for ${tc.name}`);
+    assert.equal(calls.at(-1).cmd, 'python', `Expected fallback command 'python' for ${tc.name}`);
+    assert.deepEqual(calls.at(-1).args, ['-c', 'print("ok")']);
+  }
+
+  assert.throws(
+    () =>
+      spawnPython(['-c', 'print("ok")'], { encoding: 'utf8' }, {
+        spawnFn: (cmd) =>
+          cmd === 'python3'
+            ? { status: null, error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }), stderr: '' }
+            : { status: 2, stderr: "ModuleNotFoundError: No module named 'tomllib'" },
+      }),
+    /Python >= 3\.11 \(tomllib\) is required.*python3: not found.*python: Python >= 3\.11 \(tomllib\) unavailable/,
+  );
+
+  assert.throws(
+    () =>
+      runPypiDigestVerifier('print("noop")', {
+        distFiles: {},
+        pypiUrls: [],
+        spawnPythonFn: () => ({
+          status: 1,
+          stdout: '',
+          stderr: "Traceback...\nModuleNotFoundError: No module named 'tomllib'",
+        }),
+      }),
+    /Python >= 3\.11 \(tomllib\) is unavailable for runPypiDigestVerifier/,
+  );
+
+  assert.throws(
+    () =>
+      runPypiDigestVerifier('print("noop")', {
+        distFiles: {},
+        pypiUrls: [],
+        spawnPythonFn: () => ({ status: 9009, stdout: '', stderr: 'Python was not found' }),
+      }),
+    /Python >= 3\.11 \(tomllib\) is unavailable for runPypiDigestVerifier/,
+  );
+});
+
+test('release.yml Verify PyPI published digests ignores .publish.attestation sidecars and fails closed on missing distributions or SHA-256 mismatches', () => {
+  const verifyScript = extractPypiVerifyScript();
 
   const whlName = 'tol_palettes-1.0.0a1-py3-none-any.whl';
   const sdistName = 'tol_palettes-1.0.0a1.tar.gz';
@@ -1726,6 +1953,125 @@ test('release.yml Verify PyPI published digests ignores .publish.attestation sid
   });
   assert.equal(missingRemoteRes.status, 1, 'Expected missing distribution on PyPI to exit 1');
   assert.match(missingRemoteRes.stdout || '', /PyPI digest verification failed:.*missing on PyPI: tol_palettes-1\.0\.0a1\.tar\.gz/);
+
+  // Positive: normalizes PEP 503 name (Tol.Palettes -> tol_palettes) and PEP 440 version (1.0.0-rc.1 -> 1.0.0rc1)
+  const rcWhlName = 'tol_palettes-1.0.0rc1-py3-none-any.whl';
+  const rcSdistName = 'tol_palettes-1.0.0rc1.tar.gz';
+  const normRes = runPypiDigestVerifier(verifyScript, {
+    projectName: 'Tol.Palettes',
+    projectVersion: '1.0.0-rc.1',
+    expectedUrl: 'https://pypi.org/pypi/Tol.Palettes/1.0.0rc1/json',
+    distFiles: {
+      [rcWhlName]: whlBytes,
+      [rcSdistName]: sdistBytes,
+    },
+    pypiUrls: [
+      { filename: rcWhlName, digests: { sha256: whlSha } },
+      { filename: rcSdistName, digests: { sha256: sdistSha } },
+    ],
+  });
+  assert.equal(normRes.status, 0, `Expected normalized name/version check to pass: ${normRes.stdout}\n${normRes.stderr}`);
+
+  // Negative: multiple matching PEP 427 wheels fail closed (must be strictly 1 wheel and 1 sdist)
+  const dupWhlName = 'tol_palettes-1.0.0a1-cp312-cp312-manylinux_2_17_x86_64.whl';
+  const dupWhlRes = runPypiDigestVerifier(verifyScript, {
+    distFiles: {
+      [whlName]: whlBytes,
+      [dupWhlName]: whlBytes,
+      [sdistName]: sdistBytes,
+    },
+    pypiUrls: [
+      { filename: whlName, digests: { sha256: whlSha } },
+      { filename: dupWhlName, digests: { sha256: whlSha } },
+      { filename: sdistName, digests: { sha256: sdistSha } },
+    ],
+  });
+  assert.equal(dupWhlRes.status, 1, 'Expected multiple matching wheels to exit 1');
+  assert.match(dupWhlRes.stdout || '', /Expected strictly 1 matching wheel and 1 matching sdist in dist_pypi\//);
+});
+
+test('release.yml Verify PyPI published digests rejects stray/mismatched filenames and enforces urlopen retry/error branches fail-closed', () => {
+  const verifyScript = extractPypiVerifyScript();
+  const whlName = 'tol_palettes-1.0.0a1-py3-none-any.whl';
+  const sdistName = 'tol_palettes-1.0.0a1.tar.gz';
+  const whlBytes = Buffer.from('wheel-artifact-bytes', 'utf8');
+  const sdistBytes = Buffer.from('sdist-artifact-bytes', 'utf8');
+  const whlSha = createHash('sha256').update(whlBytes).digest('hex');
+  const sdistSha = createHash('sha256').update(sdistBytes).digest('hex');
+  const validDistFiles = { [whlName]: whlBytes, [sdistName]: sdistBytes };
+  const validPypiUrls = [
+    { filename: whlName, digests: { sha256: whlSha } },
+    { filename: sdistName, digests: { sha256: sdistSha } },
+  ];
+
+  // Negative: stray/mismatched .whl and .tar.gz filenames fail closed before PyPI queries
+  const strayCases = [
+    { name: 'stray wheel with wrong package name', filename: 'other_pkg-1.0.0a1-py3-none-any.whl' },
+    { name: 'mismatched wheel version', filename: 'tol_palettes-0.9.9-py3-none-any.whl' },
+    { name: 'malformed PEP 427 wheel filename', filename: 'tol_palettes-1.0.0a1-bad.whl' },
+    { name: 'unnormalized hyphenated sdist filename', filename: 'tol-palettes-1.0.0a1.tar.gz' },
+    { name: 'stray sdist with wrong version', filename: 'tol_palettes-0.9.9.tar.gz' },
+  ];
+  for (const tc of strayCases) {
+    const res = runPypiDigestVerifier(verifyScript, {
+      distFiles: { ...validDistFiles, [tc.filename]: Buffer.from('stray', 'utf8') },
+      urlopenSteps: [],
+    });
+    assert.equal(res.status, 1, `Expected ${tc.name} (${tc.filename}) to exit 1`);
+    assert.equal(res.mockTrace.calls, 0, `Expected ${tc.name} to fail closed before calling urlopen`);
+    assert.match(
+      res.stdout || '',
+      new RegExp(`::error::Unexpected or mismatched distribution file\\(s\\) in dist_pypi/.*${tc.filename.replaceAll('.', '\\.')}`),
+    );
+  }
+
+  // Positive: HTTPError 404 retries and recovers when metadata appears within 5 attempts
+  const retryRecoverRes = runPypiDigestVerifier(verifyScript, {
+    distFiles: validDistFiles,
+    urlopenSteps: [
+      { type: 'http_error', code: 404, msg: 'Not Found' },
+      { type: 'http_error', code: 404, msg: 'Not Found' },
+      { type: 'json', urls: validPypiUrls },
+    ],
+  });
+  assert.equal(
+    retryRecoverRes.status,
+    0,
+    `Expected 404 retry recovery to pass: ${retryRecoverRes.stdout}\n${retryRecoverRes.stderr}`,
+  );
+  assert.equal(retryRecoverRes.mockTrace.calls, 3);
+  assert.deepEqual(retryRecoverRes.mockTrace.sleeps, [3, 3]);
+  assert.match(retryRecoverRes.stdout || '', /Verified PyPI SHA-256 digests match dist_pypi\/ for 2 distribution file\(s\)\./);
+
+  // Negative: HTTPError 404 exhausts all 5 attempts and fails closed
+  const exhaust404Res = runPypiDigestVerifier(verifyScript, {
+    distFiles: validDistFiles,
+    urlopenSteps: Array.from({ length: 5 }, () => ({ type: 'http_error', code: 404, msg: 'Not Found' })),
+  });
+  assert.equal(exhaust404Res.status, 1, 'Expected 5-attempt 404 exhaustion to exit 1');
+  assert.equal(exhaust404Res.mockTrace.calls, 5);
+  assert.deepEqual(exhaust404Res.mockTrace.sleeps, [3, 3, 3, 3]);
+  assert.match(exhaust404Res.stdout || '', /::error::Failed to fetch PyPI release metadata from https:\/\/pypi\.org\/pypi\/tol-palettes\/1\.0\.0a1\/json: HTTP 404/);
+
+  // Negative: non-404 HTTPError exits immediately on attempt 1 without retrying
+  const non404Res = runPypiDigestVerifier(verifyScript, {
+    distFiles: validDistFiles,
+    urlopenSteps: [{ type: 'http_error', code: 500, msg: 'Internal Server Error' }],
+  });
+  assert.equal(non404Res.status, 1, 'Expected non-404 HTTPError to exit 1 immediately');
+  assert.equal(non404Res.mockTrace.calls, 1);
+  assert.deepEqual(non404Res.mockTrace.sleeps, []);
+  assert.match(non404Res.stdout || '', /::error::Failed to fetch PyPI release metadata from https:\/\/pypi\.org\/pypi\/tol-palettes\/1\.0\.0a1\/json: HTTP 500/);
+
+  // Negative: generic network exception exhausts all 5 attempts and fails closed
+  const networkExhaustRes = runPypiDigestVerifier(verifyScript, {
+    distFiles: validDistFiles,
+    urlopenSteps: Array.from({ length: 5 }, () => ({ type: 'error', message: 'simulated network timeout' })),
+  });
+  assert.equal(networkExhaustRes.status, 1, 'Expected 5-attempt generic network exception exhaustion to exit 1');
+  assert.equal(networkExhaustRes.mockTrace.calls, 5);
+  assert.deepEqual(networkExhaustRes.mockTrace.sleeps, [3, 3, 3, 3]);
+  assert.match(networkExhaustRes.stdout || '', /::error::Failed to fetch PyPI release metadata from https:\/\/pypi\.org\/pypi\/tol-palettes\/1\.0\.0a1\/json: .*simulated network timeout/);
 });
 
 function buildReleaseFixture({
@@ -1970,17 +2316,31 @@ test('release.yml publish-npm uses tokenless OIDC trusted publishing and fail-cl
   assert.ok(pubStep, 'Expected Publish to npm (Idempotent with Provenance) step');
   assert.match(pubStep.run, /npm publish --tag "\$DIST_TAG" --provenance --access public/);
 
-  const guardMatch = pubStep.run.match(/is_valid_npm\(\)\s*\{\s*node -e '([^']+)' "\$1"\s*\}/);
-  assert.ok(guardMatch, 'Expected fail-closed inline node -e npm >= 11.5.1 guard in is_valid_npm()');
+  const guardMatch = pubStep.run.match(/is_valid_npm\(\)\s*\{\s*node -e '([^']+)' -- "\$1"\s*\}/);
+  assert.ok(guardMatch, 'Expected fail-closed inline node -e -- npm >= 11.5.1 guard in is_valid_npm()');
   const guardScript = guardMatch[1];
 
   for (const validVer of ['11.5.1', '11.5.1+build.1', '11.5.2-rc.0', '11.5.2', '11.6.0', '12.0.0']) {
-    const res = spawnSync(process.execPath, ['-e', guardScript, validVer], { encoding: 'utf8' });
+    const res = spawnSync(process.execPath, ['-e', guardScript, '--', validVer], { encoding: 'utf8' });
     assert.equal(res.status, 0, `Expected npm version ${validVer} to pass OIDC version guard`);
   }
-  for (const invalidVer of ['11.5.1-rc.0', '11.5.1-0', '11.5.1foo', '11.5.1.0', '11.5.0', '11.4.9', '10.9.2', '0.0.0', 'not-a-semver']) {
-    const res = spawnSync(process.execPath, ['-e', guardScript, invalidVer], { encoding: 'utf8' });
-    assert.notEqual(res.status, 0, `Expected npm version ${invalidVer} to fail OIDC version guard`);
+  for (const invalidVer of [
+    '11.5.1-rc.0',
+    '11.5.1-0',
+    '11.5.1foo',
+    '11.5.1.0',
+    '11.5.0',
+    '11.4.9',
+    '10.9.2',
+    '0.0.0',
+    'not-a-semver',
+    '--help',
+    '-v',
+    '-p',
+    '',
+  ]) {
+    const res = spawnSync(process.execPath, ['-e', guardScript, '--', invalidVer], { encoding: 'utf8' });
+    assert.notEqual(res.status, 0, `Expected npm version ${JSON.stringify(invalidVer)} to fail OIDC version guard`);
   }
 });
 
