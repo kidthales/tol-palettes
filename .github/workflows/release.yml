@@ -232,11 +232,13 @@ jobs:
           import tomllib, urllib.error, urllib.request
           with open("pyproject.toml", "rb") as f:
               proj = tomllib.load(f)["project"]
-          url = f"https://pypi.org/pypi/{proj['name']}/{proj['version']}/json"
+          pkg_name = str(proj["name"]).strip()
+          pkg_ver = str(proj["version"]).strip()
+          url = f"https://pypi.org/pypi/{pkg_name}/{pkg_ver}/json"
           try:
               with urllib.request.urlopen(url, timeout=15) as resp:
                   if resp.status == 200:
-                      print(f"::warning ::Version {proj['version']} of {proj['name']} already exists on PyPI; skip-existing will skip already-published files.")
+                      print(f"::warning ::Version {pkg_ver} of {pkg_name} already exists on PyPI; skip-existing will skip already-published files.")
           except urllib.error.HTTPError as exc:
               if exc.code != 404:
                   print(f"::warning ::Unable to query PyPI pre-publish state ({exc.code}); continuing.")
@@ -256,7 +258,8 @@ jobs:
           import hashlib, json, pathlib, re, sys, time, tomllib, urllib.error, urllib.request
           with open("pyproject.toml", "rb") as f:
               proj = tomllib.load(f)["project"]
-          norm_name = re.sub(r"[-_.]+", "_", str(proj["name"]).strip()).lower()
+          raw_name = str(proj["name"]).strip()
+          norm_name = re.sub(r"[-_.]+", "_", raw_name).lower()
           raw_ver = str(proj["version"]).strip()
           pep440_re = re.compile(
               r"^\s*v?(?:(?P<epoch>[0-9]+)!)?"
@@ -324,7 +327,7 @@ jobs:
               p.name: hashlib.sha256(p.read_bytes()).hexdigest()
               for p in (matching_wheels[0], matching_sdists[0])
           }
-          url = f"https://pypi.org/pypi/{proj['name']}/{norm_ver}/json"
+          url = f"https://pypi.org/pypi/{raw_name}/{norm_ver}/json"
           remote_urls = {}
           for attempt in range(5):
               try:
@@ -341,7 +344,8 @@ jobs:
                   if attempt == 4:
                       print(f"::error::Failed to fetch PyPI release metadata from {url}: {exc}")
                       sys.exit(1)
-              time.sleep(3)
+              if attempt < 4:
+                  time.sleep(3)
           mismatches = []
           for name, local_sha in local_files.items():
               remote_sha = remote_urls.get(name)

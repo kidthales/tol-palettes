@@ -1331,7 +1331,15 @@ test('ci.yml spans Python 3.11-3.14 across 4 matrix legs, forwards optional work
   );
 
   const reqs = readFileSync(join(root, 'requirements-ci.txt'), 'utf8');
+  assert.match(reqs, /^pip==[0-9]+(?:\.[0-9]+)*\s*$/m, 'Expected pinned pip==<ver> in requirements-ci.txt');
   assert.match(reqs, /^matplotlib==3\.11\.2\s*$/m, 'Expected matplotlib==3.11.2 pin in requirements-ci.txt');
+  const ciInstallStep = (ciDoc?.jobs?.verify?.steps || []).find((s) => s.name === 'Install Python build tools and dependencies');
+  assert.ok(ciInstallStep, 'Expected Install Python build tools and dependencies step in ci.yml verify');
+  assert.equal(
+    (ciInstallStep.run || '').trim(),
+    'python -m pip install --upgrade -r requirements-ci.txt',
+    'Expected ci.yml verify to install pinned pip and CI dependencies via requirements-ci.txt',
+  );
 });
 
 test('release.yml locks tag-guard checkout to target tag ref, pins verify and all downstream jobs to verified SHA, and resolves notify tag + SHA', () => {
@@ -1533,8 +1541,10 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
   }
 
   const reqsText = readFileSync(join(root, 'requirements-ci.txt'), 'utf8');
+  const pipPinMatch = reqsText.match(/^pip==([^\s#]+)\s*$/m);
   const buildPinMatch = reqsText.match(/^build==([^\s#]+)\s*$/m);
   const hatchlingPinMatch = reqsText.match(/^hatchling==([^\s#]+)\s*$/m);
+  assert.ok(pipPinMatch, 'Expected pinned pip==<ver> in requirements-ci.txt');
   assert.ok(buildPinMatch, 'Expected pinned build==<ver> in requirements-ci.txt');
   assert.ok(hatchlingPinMatch, 'Expected pinned hatchling==<ver> in requirements-ci.txt');
 
@@ -1542,10 +1552,9 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
   const pypiInstall = pypiSteps.find((s) => s.name === 'Install build tool');
   assert.ok(pypiInstall, 'Expected Install build tool step in publish-pypi');
   const installRun = (pypiInstall.run || '').trim();
-  assert.match(
-    installRun,
-    /\bpython -m pip install --upgrade pip==[0-9]+(?:\.[0-9]+)*\b/,
-    'Expected publish-pypi Install build tool to pin pip==<ver>',
+  assert.ok(
+    installRun.includes(`pip==${pipPinMatch[1]}`),
+    `Expected publish-pypi Install build tool to pin pip==${pipPinMatch[1]} aligned with requirements-ci.txt`,
   );
   assert.ok(
     installRun.includes(`build==${buildPinMatch[1]}`),
@@ -1569,6 +1578,8 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
   const pypiPreCheck = pypiSteps.find((s) => s.name === 'Check existing PyPI release');
   assert.ok(pypiPreCheck, 'Expected Check existing PyPI release step in publish-pypi');
   assert.match(pypiPreCheck.run || '', /::warning ::/);
+  assert.match(pypiPreCheck.run || '', /str\(proj\["name"\]\)\.strip\(\)/);
+  assert.match(pypiPreCheck.run || '', /str\(proj\["version"\]\)\.strip\(\)/);
 
   const pypiPublish = pypiSteps.find((s) => typeof s.uses === 'string' && s.uses.startsWith('pypa/gh-action-pypi-publish@'));
   assert.ok(pypiPublish, 'Expected pypa/gh-action-pypi-publish step in publish-pypi');
@@ -1954,12 +1965,12 @@ test('release.yml Verify PyPI published digests ignores .publish.attestation sid
   assert.equal(missingRemoteRes.status, 1, 'Expected missing distribution on PyPI to exit 1');
   assert.match(missingRemoteRes.stdout || '', /PyPI digest verification failed:.*missing on PyPI: tol_palettes-1\.0\.0a1\.tar\.gz/);
 
-  // Positive: normalizes PEP 503 name (Tol.Palettes -> tol_palettes) and PEP 440 version (1.0.0-rc.1 -> 1.0.0rc1)
+  // Positive: normalizes PEP 503 name (including surrounding whitespace) and PEP 440 version (1.0.0-rc.1 -> 1.0.0rc1)
   const rcWhlName = 'tol_palettes-1.0.0rc1-py3-none-any.whl';
   const rcSdistName = 'tol_palettes-1.0.0rc1.tar.gz';
   const normRes = runPypiDigestVerifier(verifyScript, {
-    projectName: 'Tol.Palettes',
-    projectVersion: '1.0.0-rc.1',
+    projectName: ' Tol.Palettes ',
+    projectVersion: ' 1.0.0-rc.1 ',
     expectedUrl: 'https://pypi.org/pypi/Tol.Palettes/1.0.0rc1/json',
     distFiles: {
       [rcWhlName]: whlBytes,
@@ -2072,6 +2083,19 @@ test('release.yml Verify PyPI published digests rejects stray/mismatched filenam
   assert.equal(networkExhaustRes.mockTrace.calls, 5);
   assert.deepEqual(networkExhaustRes.mockTrace.sleeps, [3, 3, 3, 3]);
   assert.match(networkExhaustRes.stdout || '', /::error::Failed to fetch PyPI release metadata from https:\/\/pypi\.org\/pypi\/tol-palettes\/1\.0\.0a1\/json: .*simulated network timeout/);
+
+  // Negative: HTTP 200 with incomplete urls across all 5 attempts fails closed without trailing sleep on attempt 4
+  const incompleteUrlsRes = runPypiDigestVerifier(verifyScript, {
+    distFiles: validDistFiles,
+    urlopenSteps: Array.from({ length: 5 }, () => ({
+      type: 'json',
+      urls: [{ filename: whlName, digests: { sha256: whlSha } }],
+    })),
+  });
+  assert.equal(incompleteUrlsRes.status, 1, 'Expected 5-attempt incomplete PyPI urls to exit 1');
+  assert.equal(incompleteUrlsRes.mockTrace.calls, 5);
+  assert.deepEqual(incompleteUrlsRes.mockTrace.sleeps, [3, 3, 3, 3]);
+  assert.match(incompleteUrlsRes.stdout || '', /PyPI digest verification failed:.*missing on PyPI: tol_palettes-1\.0\.0a1\.tar\.gz/);
 });
 
 function buildReleaseFixture({
