@@ -251,7 +251,7 @@ export function runLint(targetRoot = root) {
   }
 
   // 3. Attribution header check across dist/ outputs
-  const distCheckDirs = ['css', 'js', 'py', 'godot', 'gpl', 'aseprite', 'gallery', 'json'];
+  const distCheckDirs = ['css', 'js', 'py', 'godot/addons/tol_palettes', 'gpl', 'aseprite', 'gallery', 'json'];
   for (const sub of distCheckDirs) {
     const subPath = join(targetRoot, 'dist', sub);
     if (!existsSync(subPath)) {
@@ -265,12 +265,25 @@ export function runLint(targetRoot = root) {
       errors.push(`[dist] dist/${sub} is empty.`);
     }
     for (const f of files) {
-      if ((sub === 'gallery' && f === 'CNAME') || (sub === 'py' && f === 'py.typed')) {
+      if (
+        (sub === 'gallery' && f === 'CNAME') ||
+        (sub === 'py' && f === 'py.typed') ||
+        (sub === 'godot/addons/tol_palettes' && f.endsWith('.uid'))
+      ) {
         continue;
       }
       const content = readFileSync(join(subPath, f), 'utf8');
       if (!content.includes('Paul Tol') || !content.includes('not affiliated with or endorsed by Paul Tol')) {
         errors.push(`[attribution] dist/${sub}/${f} is missing the mandatory Paul Tol attribution header.`);
+      }
+    }
+  }
+  const godotRootDir = join(targetRoot, 'dist', 'godot');
+  if (existsSync(godotRootDir)) {
+    const rootEntries = readdirSync(godotRootDir, { withFileTypes: true });
+    for (const entry of rootEntries) {
+      if (entry.name !== 'addons') {
+        errors.push(`[dist] Unexpected root entry in dist/godot/: ${entry.name} (only addons/ is allowed).`);
       }
     }
   }
