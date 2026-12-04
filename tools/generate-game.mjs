@@ -192,13 +192,35 @@ ${header}
 
 ${namedConsts.join('\n')}
 
-const SCHEMES: Dictionary = {
+# Note: SCHEMES is a \`static var\` because Godot 4.x forbids Packed*Array
+# constructor calls inside \`const\` Dictionaries. \`_static_init()\` freezes all
+# nested Dictionaries and Arrays recursively via \`make_read_only()\`, making the
+# contents read-only, though the \`TolPalettes.SCHEMES\` variable binding itself
+# remains reassignable in GDScript and must not be reassigned by callers.
+static var SCHEMES: Dictionary = {
 ${schemeEntries.join('\n')}
 }
 
 const RAINBOW_DISCRETE_LUT: Array = [
 ${lutRows}
 ]
+
+
+static func _make_read_only_recursive(value: Variant) -> void:
+\tif value is Dictionary:
+\t\tvar dict: Dictionary = value
+\t\tfor key in dict:
+\t\t\t_make_read_only_recursive(dict[key])
+\t\tdict.make_read_only()
+\telif value is Array:
+\t\tvar arr: Array = value
+\t\tfor item in arr:
+\t\t\t_make_read_only_recursive(item)
+\t\tarr.make_read_only()
+
+
+static func _static_init() -> void:
+\t_make_read_only_recursive(SCHEMES)
 
 
 static func _report_error(msg: String) -> void:
