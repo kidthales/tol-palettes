@@ -1,11 +1,11 @@
 // Generates game and pixel-art palette outputs from data/schemes/*.json:
-//   dist/gpl/<id>.gpl                          GIMP / Inkscape / Krita palette files
-//   dist/aseprite/<id>.gpl                     Aseprite palette files (with Aseprite header comments)
-//   dist/godot/tol_palettes.gd                 GDScript 2.0 (Godot 4.x) constants & helper class
-//   dist/godot/<id>.tres                       Godot 4.x ColorPalette resources for the editor ColorPicker
-//   dist/godot/addons/tol_palettes/plugin.cfg  Godot 4.x addon manifest
-//   dist/godot/addons/tol_palettes/*.tres      Addon ColorPalette resources
-//   dist/godot/addons/tol_palettes/*.gd        Addon scripts
+//   dist/gpl/<id>.gpl                              GIMP / Inkscape / Krita palette files
+//   dist/aseprite/<id>.gpl                         Aseprite palette files (with Aseprite header comments)
+//   dist/godot/addons/tol_palettes/plugin.cfg      Godot 4.x addon manifest
+//   dist/godot/addons/tol_palettes/*.tres          Addon ColorPalette resources (with deterministic uid://)
+//   dist/godot/addons/tol_palettes/tol_palettes.gd Addon GDScript 2.0 (Godot 4.x) constants & helper class
+//   dist/godot/addons/tol_palettes/tol_palettes.gd.uid Godot 4.4+ companion UID file
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,11 +60,58 @@ function hexToFloatTriplet(hex) {
   return `${fmt(r)}, ${fmt(g)}, ${fmt(b)}, 1`;
 }
 
+// Godot 4 ResourceUID base-34 alphabet (core/io/resource_uid.cpp): 'a'..'y' (25) + '0'..'8' (9)
+export const GODOT_UID_ALPHABET = 'abcdefghijklmnopqrstuvwxy012345678';
+export const GODOT_MAX_UID = 0x7fffffffffffffffn;
+
+export function uidIdToText(id) {
+  if (typeof id !== 'bigint' || id < 0n || id > GODOT_MAX_UID) {
+    throw new RangeError(`Godot ResourceUID must be a BigInt in [0, ${GODOT_MAX_UID}]`);
+  }
+  const base = BigInt(GODOT_UID_ALPHABET.length);
+  const chars = [];
+  let v = id;
+  do {
+    chars.push(GODOT_UID_ALPHABET[Number(v % base)]);
+    v /= base;
+  } while (v > 0n);
+  return `uid://${chars.reverse().join('')}`;
+}
+
+export function uidTextToId(text) {
+  if (typeof text !== 'string' || !text.startsWith('uid://') || text === 'uid://<invalid>') {
+    return -1n;
+  }
+  const base = BigInt(GODOT_UID_ALPHABET.length);
+  let uid = 0n;
+  for (let i = 6; i < text.length; i++) {
+    const idx = GODOT_UID_ALPHABET.indexOf(text[i]);
+    if (idx === -1) {
+      return -1n;
+    }
+    uid = uid * base + BigInt(idx);
+    if (uid > GODOT_MAX_UID) {
+      return -1n;
+    }
+  }
+  return text.length > 6 ? uid : -1n;
+}
+
+export function mintGodotUid(resourcePath) {
+  const digest = createHash('sha256').update(resourcePath).digest();
+  let id = digest.readBigUInt64BE(0) & GODOT_MAX_UID;
+  if (id === 0n) {
+    id = 1n;
+  }
+  return uidIdToText(id);
+}
+
 export function godotTresFor(scheme) {
   const all = schemeAllColors(scheme);
   const floats = all.map((c) => hexToFloatTriplet(c.hex)).join(', ');
   const comments = COMMENT_LINES.map((l) => `; ${l}`).join('\n');
-  return `[gd_resource type="ColorPalette" format=3]\n\n${comments}\n; Scheme: ${scheme.id} (${scheme.kind})\n\n[resource]\ncolors = PackedColorArray(${floats})\n`;
+  const uid = mintGodotUid(`res://addons/tol_palettes/${scheme.id}.tres`);
+  return `[gd_resource type="ColorPalette" format=3 uid="${uid}"]\n\n${comments}\n; Scheme: ${scheme.id} (${scheme.kind})\n\n[resource]\ncolors = PackedColorArray(${floats})\n`;
 }
 
 export function generateGodotPluginCfg(version = pkg.version) {
@@ -200,6 +247,7 @@ export function generateAllGame(schemes = loadSchemes().map((x) => x.data)) {
     godotFiles.set(`${s.id}.tres`, godotTresFor(s));
   }
   godotFiles.set('tol_palettes.gd', generateGodotScript(sorted));
+  godotFiles.set('tol_palettes.gd.uid', `${mintGodotUid('res://addons/tol_palettes/tol_palettes.gd')}\n`);
   return { gplFiles, aseFiles, godotFiles };
 }
 
@@ -219,7 +267,6 @@ export function generateGame(opts = {}) {
   for (const [name, text] of gplFiles) writeFileSync(join(gplDir, name), text);
   for (const [name, text] of aseFiles) writeFileSync(join(aseDir, name), text);
   for (const [name, text] of godotFiles) {
-    writeFileSync(join(godotDir, name), text);
     writeFileSync(join(addonDir, name), text);
   }
 

@@ -67,21 +67,28 @@ test('dist/gpl and dist/aseprite contain valid, attributed .gpl files for all 22
   }
 });
 
-test('dist/godot contains valid ColorPalette .tres files and tol_palettes.gd with no invented names', () => {
-  const godotDir = join(root, 'dist', 'godot');
+test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .uid, and tol_palettes.gd with no duplicate root files', () => {
+  const godotRootDir = join(root, 'dist', 'godot');
+  assert.deepEqual(readdirSync(godotRootDir), ['addons'], 'dist/godot must only contain addons/ (no duplicate root files)');
+  const godotDir = join(godotRootDir, 'addons', 'tol_palettes');
   const { godotFiles } = generateAllGame(schemes);
 
   for (const [name, expectedText] of godotFiles) {
     const onDisk = readFileSync(join(godotDir, name), 'utf8');
-    assert.equal(onDisk, expectedText, `drift in dist/godot/${name}`);
-    assert.match(onDisk, /Paul Tol/);
-    assert.match(onDisk, /NOTICE/);
-    assert.match(onDisk, /not affiliated with or endorsed by Paul Tol/);
+    assert.equal(onDisk, expectedText, `drift in dist/godot/addons/tol_palettes/${name}`);
+    if (!name.endsWith('.uid')) {
+      assert.match(onDisk, /Paul Tol/);
+      assert.match(onDisk, /NOTICE/);
+      assert.match(onDisk, /not affiliated with or endorsed by Paul Tol/);
+    }
   }
+
+  const gdUid = readFileSync(join(godotDir, 'tol_palettes.gd.uid'), 'utf8');
+  assert.match(gdUid, /^uid:\/\/[a-y0-8]{1,13}\n$/);
 
   for (const s of schemes) {
     const tres = readFileSync(join(godotDir, `${s.id}.tres`), 'utf8');
-    assert.match(tres, /^\[gd_resource type="ColorPalette" format=3\]/);
+    assert.match(tres, /^\[gd_resource type="ColorPalette" format=3 uid="uid:\/\/[a-y0-8]{1,13}"\]/);
     const m = tres.match(/colors = PackedColorArray\(([^)]+)\)/);
     assert.ok(m, `missing PackedColorArray in ${s.id}.tres`);
     const nums = m[1].split(',').map((x) => Number(x.trim()));
