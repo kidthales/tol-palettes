@@ -201,25 +201,40 @@ ${lutRows}
 ]
 
 
+static func _report_error(msg: String) -> void:
+\tpush_error(msg)
+\tassert(false, msg)
+
+
 static func get_colors(scheme_id: String) -> PackedColorArray:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn PackedColorArray()
 \treturn SCHEMES[scheme_id]["colors"]
 
 
 static func get_hex(scheme_id: String) -> PackedStringArray:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn PackedStringArray()
 \treturn SCHEMES[scheme_id]["hex"]
 
 
 static func get_named(scheme_id: String, color_name: String) -> Color:
-\tassert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+\tif not SCHEMES.has(scheme_id):
+\t\t_report_error("Unknown palette scheme: " + scheme_id)
+\t\treturn Color()
 \tvar scheme: Dictionary = SCHEMES[scheme_id]
-\tassert(scheme.has("named") and scheme["named"].has(color_name), "Unknown named colour: " + scheme_id + "." + color_name)
+\tif not scheme.has("named") or not scheme["named"].has(color_name):
+\t\t_report_error("Unknown named colour: " + scheme_id + "." + color_name)
+\t\treturn Color()
 \treturn scheme["named"][color_name]
 
 
 static func get_discrete_rainbow(n: int) -> PackedColorArray:
-\tassert(n >= 1 and n <= RAINBOW_DISCRETE_LUT.size(), "rainbow-discrete length must be in 1..23")
+\tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+\t\t_report_error("rainbow-discrete length must be in 1..23")
+\t\treturn PackedColorArray()
 \tvar base: PackedColorArray = SCHEMES["rainbow-discrete"]["colors"]
 \tvar idxs: Array = RAINBOW_DISCRETE_LUT[n - 1]
 \tvar out := PackedColorArray()
@@ -229,9 +244,14 @@ static func get_discrete_rainbow(n: int) -> PackedColorArray:
 
 
 static func get_discrete_rainbow_bad(n: int) -> Color:
-\tif n == 23:
-\t\treturn Color("#777777")
-\treturn Color("#FFFFFF")
+\tif n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+\t\t_report_error("rainbow-discrete length must be in 1..23")
+\t\treturn Color()
+\tvar scheme: Dictionary = SCHEMES["rainbow-discrete"]
+\tvar key := str(n)
+\tif scheme.has("lut_bad") and scheme["lut_bad"].has(key):
+\t\treturn scheme["lut_bad"][key]
+\treturn scheme["bad"]
 `;
 }
 

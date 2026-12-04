@@ -122,7 +122,17 @@ test('dist/godot/addons/tol_palettes contains valid ColorPalette .tres files, .u
   // Assert lut_bad and helper get_discrete_rainbow_bad
   assert.match(gd, /"lut_bad":\s*\{\s*"23":\s*Color\("#777777"\)\s*\}/);
   assert.match(gd, /static func get_discrete_rainbow_bad\(n: int\) -> Color:/);
-  assert.match(gd, /assert\(SCHEMES\.has\(scheme_id\), "Unknown palette scheme: " \+ scheme_id\)/);
+  assert.match(gd, /scheme\.has\("lut_bad"\) and scheme\["lut_bad"\]\.has\(key\)/);
+  assert.doesNotMatch(gd, /if n == 23:/);
+
+  // Assert release-safe error reporting with explicit fallback returns (no debug-only assert())
+  assert.match(gd, /static func _report_error\(msg: String\) -> void:\n\tpush_error\(msg\)\n\tassert\(false, msg\)/);
+  assert.doesNotMatch(gd, /^\tassert\((?!false,)/m);
+  assert.match(gd, /_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn PackedColorArray\(\)/);
+  assert.match(gd, /_report_error\("Unknown palette scheme: " \+ scheme_id\)\n\t\treturn PackedStringArray\(\)/);
+  assert.match(gd, /_report_error\("Unknown named colour: " \+ scheme_id \+ "\." \+ color_name\)\n\t\treturn Color\(\)/);
+  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn PackedColorArray\(\)/);
+  assert.match(gd, /_report_error\("rainbow-discrete length must be in 1\.\.23"\)\n\t\treturn Color\(\)/);
   assert.doesNotMatch(gd, /Unknown Paul Tol scheme:/);
 
   // Assert subranges metadata in rainbow-smooth

@@ -268,25 +268,40 @@ const RAINBOW_DISCRETE_LUT: Array = [
 ]
 
 
+static func _report_error(msg: String) -> void:
+	push_error(msg)
+	assert(false, msg)
+
+
 static func get_colors(scheme_id: String) -> PackedColorArray:
-	assert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return PackedColorArray()
 	return SCHEMES[scheme_id]["colors"]
 
 
 static func get_hex(scheme_id: String) -> PackedStringArray:
-	assert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return PackedStringArray()
 	return SCHEMES[scheme_id]["hex"]
 
 
 static func get_named(scheme_id: String, color_name: String) -> Color:
-	assert(SCHEMES.has(scheme_id), "Unknown palette scheme: " + scheme_id)
+	if not SCHEMES.has(scheme_id):
+		_report_error("Unknown palette scheme: " + scheme_id)
+		return Color()
 	var scheme: Dictionary = SCHEMES[scheme_id]
-	assert(scheme.has("named") and scheme["named"].has(color_name), "Unknown named colour: " + scheme_id + "." + color_name)
+	if not scheme.has("named") or not scheme["named"].has(color_name):
+		_report_error("Unknown named colour: " + scheme_id + "." + color_name)
+		return Color()
 	return scheme["named"][color_name]
 
 
 static func get_discrete_rainbow(n: int) -> PackedColorArray:
-	assert(n >= 1 and n <= RAINBOW_DISCRETE_LUT.size(), "rainbow-discrete length must be in 1..23")
+	if n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+		_report_error("rainbow-discrete length must be in 1..23")
+		return PackedColorArray()
 	var base: PackedColorArray = SCHEMES["rainbow-discrete"]["colors"]
 	var idxs: Array = RAINBOW_DISCRETE_LUT[n - 1]
 	var out := PackedColorArray()
@@ -296,6 +311,11 @@ static func get_discrete_rainbow(n: int) -> PackedColorArray:
 
 
 static func get_discrete_rainbow_bad(n: int) -> Color:
-	if n == 23:
-		return Color("#777777")
-	return Color("#FFFFFF")
+	if n < 1 or n > RAINBOW_DISCRETE_LUT.size():
+		_report_error("rainbow-discrete length must be in 1..23")
+		return Color()
+	var scheme: Dictionary = SCHEMES["rainbow-discrete"]
+	var key := str(n)
+	if scheme.has("lut_bad") and scheme["lut_bad"].has(key):
+		return scheme["lut_bad"][key]
+	return scheme["bad"]
