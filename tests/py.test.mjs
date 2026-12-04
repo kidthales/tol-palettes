@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSchemes } from '../tools/validate.mjs';
@@ -471,4 +472,77 @@ print("OK")
 `;
   const stdout = runPython(pyScript);
   assert.equal(stdout.trim(), 'OK');
+});
+
+test('pyproject.toml requires Python >=3.11 and built wheel contains PEP 561 tol_palettes/__init__.py and tol_palettes/py.typed', () => {
+  const pyToml = readFileSync(join(root, 'pyproject.toml'), 'utf8');
+  assert.match(pyToml, /^requires-python\s*=\s*["']>=3\.11["']/m);
+  for (const ver of ['3.11', '3.12', '3.13', '3.14']) {
+    assert.match(pyToml, new RegExp(`Programming Language :: Python :: ${ver.replace('.', '\\.')}`));
+  }
+  assert.doesNotMatch(pyToml, /Programming Language :: Python :: 3\.(?:9|10)\b/);
+
+  const tmpOut = mkdtempSync(join(tmpdir(), 'tol-py-wheel-'));
+  try {
+    const pyScript = `
+import os, subprocess, sys, zipfile
+from pathlib import Path
+
+root = Path(${JSON.stringify(root)})
+out_dir = Path(${JSON.stringify(tmpOut)})
+
+subprocess.run(
+    [sys.executable, '-m', 'build', '--wheel', '--no-isolation', '--outdir', str(out_dir)],
+    cwd=str(root),
+    check=True,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+
+wheels = list(out_dir.glob('*.whl'))
+assert len(wheels) == 1, f"Expected 1 wheel, got {wheels}"
+
+with zipfile.ZipFile(wheels[0], 'r') as zf:
+    names = set(zf.namelist())
+    assert 'tol_palettes/__init__.py' in names, f"Missing tol_palettes/__init__.py in {names}"
+    assert 'tol_palettes/py.typed' in names, f"Missing tol_palettes/py.typed in {names}"
+    assert 'tol_palettes.py' not in names, "Unexpected flat tol_palettes.py in wheel"
+    assert zf.read('tol_palettes/py.typed') == b'', "py.typed must be empty"
+    assert zf.read('tol_palettes/__init__.py') == (root / 'dist' / 'py' / 'tol_palettes.py').read_bytes()
+
+    metadata_names = [n for n in names if n.endswith('.dist-info/METADATA')]
+    assert len(metadata_names) == 1, f"Expected 1 METADATA entry, got {metadata_names}"
+    metadata = zf.read(metadata_names[0]).decode('utf-8')
+    assert 'Requires-Python: >=3.11' in metadata, f"Missing Requires-Python >=3.11 in METADATA"
+    for ver in ('3.11', '3.12', '3.13', '3.14'):
+        assert f'Classifier: Programming Language :: Python :: {ver}' in metadata, f"Missing Python {ver} classifier"
+    assert 'Classifier: Programming Language :: Python :: 3.9' not in metadata
+    assert 'Classifier: Programming Language :: Python :: 3.10' not in metadata
+
+    extract_dir = out_dir / 'extracted'
+    zf.extractall(extract_dir)
+
+subprocess.run(
+    [
+        sys.executable,
+        '-c',
+        (
+            'import os, sys; from types import MappingProxyType; '
+            'sys.path.insert(0, sys.argv[1]); '
+            'import tol_palettes as tp; '
+            'assert os.path.basename(tp.__file__) == "__init__.py"; '
+            'assert isinstance(tp.SCHEMES, MappingProxyType); '
+            'assert len(tp.tol_cset("bright").blue) == 7'
+        ),
+        str(extract_dir),
+    ],
+    check=True,
+)
+print("OK")
+`;
+    const stdout = runPython(pyScript);
+    assert.equal(stdout.trim(), 'OK');
+  } finally {
+    rmSync(tmpOut, { recursive: true, force: true });
+  }
 });

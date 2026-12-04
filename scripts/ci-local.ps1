@@ -423,10 +423,25 @@ try {
                 throw "Gate 4 Failed: Missing wheel or sdist distribution."
             }
 
-            # Verify wheel top-level module structure and execution
+            # Verify wheel PEP 561 package layout (tol_palettes/__init__.py, tol_palettes/py.typed) and execution
             $pyExtract = Join-Path $pyTmp.FullName "extracted"
             Expand-Archive -Path $wheels[0].FullName -DestinationPath $pyExtract -Force
-            & python -c "import sys; sys.path.insert(0, sys.argv[1]); import tol_palettes; cset = tol_palettes.tol_cset('bright'); assert len(cset.blue) == 7" $pyExtract
+            $wheelInit = Join-Path $pyExtract "tol_palettes" "__init__.py"
+            $wheelTyped = Join-Path $pyExtract "tol_palettes" "py.typed"
+            $wheelFlat = Join-Path $pyExtract "tol_palettes.py"
+            if (-not (Test-Path -Path $wheelInit -PathType Leaf)) {
+                Write-Fail "Built wheel is missing tol_palettes/__init__.py."
+                throw "Gate 4 Failed: Python wheel layout check failed (missing tol_palettes/__init__.py)."
+            }
+            if (-not (Test-Path -Path $wheelTyped -PathType Leaf)) {
+                Write-Fail "Built wheel is missing tol_palettes/py.typed."
+                throw "Gate 4 Failed: Python wheel layout check failed (missing tol_palettes/py.typed)."
+            }
+            if (Test-Path -Path $wheelFlat -PathType Leaf) {
+                Write-Fail "Built wheel contains unexpected flat tol_palettes.py alongside tol_palettes package."
+                throw "Gate 4 Failed: Python wheel layout check failed (unexpected tol_palettes.py)."
+            }
+            & python -c "import os, sys; sys.path.insert(0, sys.argv[1]); import tol_palettes; assert os.path.basename(tol_palettes.__file__) == '__init__.py'; cset = tol_palettes.tol_cset('bright'); assert len(cset.blue) == 7" $pyExtract
             if ($LASTEXITCODE -ne 0) {
                 Write-Fail "Wheel import or functional execution test failed."
                 throw "Gate 4 Failed: Python wheel import test failed."
