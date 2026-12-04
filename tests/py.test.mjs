@@ -374,3 +374,101 @@ test('generatePyModule validates version option strictly and fails closed on inv
   assert.throws(() => generatePyModule(undefined, { version: 'v1.0.0' }), /Invalid version option/);
   assert.throws(() => generatePyModule(undefined, { version: '' }), /Invalid version option/);
 });
+
+test('SCHEMES and internal mappings use MappingProxyType and pre-defined namedtuples are pickle-safe singletons', () => {
+  const pyScript = `
+import pickle, sys
+from types import MappingProxyType
+sys.path.insert(0, ${JSON.stringify(join(root, 'dist', 'py'))})
+import tol_palettes as tp
+
+# 1. MappingProxyType immutability for SCHEMES, nested scheme dicts, and internal dicts
+assert isinstance(tp.SCHEMES, MappingProxyType)
+for sid, scheme in tp.SCHEMES.items():
+    assert isinstance(scheme, MappingProxyType), f"SCHEMES[{sid!r}] must be MappingProxyType"
+    try:
+        scheme['id'] = 'mutated'
+        assert False, f"Expected TypeError mutating SCHEMES[{sid!r}]"
+    except TypeError:
+        pass
+
+try:
+    tp.SCHEMES['new_scheme'] = {}
+    assert False, "Expected TypeError mutating SCHEMES"
+except TypeError:
+    pass
+
+assert isinstance(tp._NAMED_CSETS, MappingProxyType)
+assert isinstance(tp._UNNAMED_CSETS, MappingProxyType)
+assert isinstance(tp._CMAPS, MappingProxyType)
+for cname, centry in tp._CMAPS.items():
+    assert isinstance(centry, MappingProxyType), f"_CMAPS[{cname!r}] must be MappingProxyType"
+assert isinstance(tp._RAINBOW_DISCRETE_BAD, MappingProxyType)
+
+# 2. Pre-defined module-level namedtuple classes, zero per-call allocation, and pickle round-trip
+expected_classes = {
+    'bright': 'BrightCset',
+    'high-contrast': 'HighContrastCset',
+    'vibrant': 'VibrantCset',
+    'muted': 'MutedCset',
+    'medium-contrast': 'MediumContrastCset',
+    'light': 'LightCset',
+}
+for name, cls_name in expected_classes.items():
+    cls = getattr(tp, cls_name)
+    first = tp.tol_cset(name)
+    second = tp.tol_cset(name)
+    assert type(first) is cls, f"{name} type mismatch: {type(first)} != {cls}"
+    assert first is second, f"tol_cset({name!r}) must return pre-defined singleton without per-call allocation"
+    for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+        roundtrip = pickle.loads(pickle.dumps(first, protocol=proto))
+        assert roundtrip == first and type(roundtrip) is cls
+
+print("OK")
+`;
+  const stdout = runPython(pyScript);
+  assert.equal(stdout.trim(), 'OK');
+});
+
+test('tol_cmap_colors() and tol_cmap() enforce strict TypeError and ValueError lut guards', () => {
+  const pyScript = `
+import sys
+sys.path.insert(0, ${JSON.stringify(join(root, 'dist', 'py'))})
+import tol_palettes as tp
+
+def assert_raises(exc_type, fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+    except exc_type:
+        return
+    raise AssertionError(f"Expected {exc_type.__name__} for {fn.__name__}{args!r} {kwargs!r}")
+
+for fn in (tp.tol_cmap_colors, tp.tol_cmap):
+    # bool / non-int lut -> TypeError (including on rainbow_discrete, non-LUT cmaps, and None)
+    for bad_type_lut in (True, False, 3.5, '5', [], {}):
+        assert_raises(TypeError, fn, 'rainbow_discrete', lut=bad_type_lut)
+        assert_raises(TypeError, fn, 'rainbow-discrete', lut=bad_type_lut)
+        assert_raises(TypeError, fn, 'sunset', lut=bad_type_lut)
+        assert_raises(TypeError, fn, None, lut=bad_type_lut)
+
+    # Out-of-range int lut on rainbow_discrete -> ValueError
+    for bad_range_lut in (-5, 0, 24, 999):
+        assert_raises(ValueError, fn, 'rainbow_discrete', lut=bad_range_lut)
+        assert_raises(ValueError, fn, 'rainbow-discrete', lut=bad_range_lut)
+
+    # Non-None int lut on non-LUT colormaps or None -> ValueError
+    for non_lut_cmap in ('sunset', 'sunset_discrete', 'BuRd', 'banded_12', 'incandescent', None):
+        assert_raises(ValueError, fn, non_lut_cmap, lut=5)
+        assert_raises(ValueError, fn, non_lut_cmap, lut=22)
+
+# Valid boundary calls remain intact
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=1)[0]) == 1
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=23)[0]) == 23
+assert len(tp.tol_cmap_colors('rainbow_discrete', lut=None)[0]) == 22
+assert tp.tol_cmap_colors(None) == tp.OFFICIAL_CMAP_NAMES
+assert tp.tol_cmap(None) == tp.OFFICIAL_CMAP_NAMES
+print("OK")
+`;
+  const stdout = runPython(pyScript);
+  assert.equal(stdout.trim(), 'OK');
+});
