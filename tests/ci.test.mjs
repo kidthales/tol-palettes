@@ -1970,17 +1970,31 @@ test('release.yml publish-npm uses tokenless OIDC trusted publishing and fail-cl
   assert.ok(pubStep, 'Expected Publish to npm (Idempotent with Provenance) step');
   assert.match(pubStep.run, /npm publish --tag "\$DIST_TAG" --provenance --access public/);
 
-  const guardMatch = pubStep.run.match(/is_valid_npm\(\)\s*\{\s*node -e '([^']+)' "\$1"\s*\}/);
-  assert.ok(guardMatch, 'Expected fail-closed inline node -e npm >= 11.5.1 guard in is_valid_npm()');
+  const guardMatch = pubStep.run.match(/is_valid_npm\(\)\s*\{\s*node -e '([^']+)' -- "\$1"\s*\}/);
+  assert.ok(guardMatch, 'Expected fail-closed inline node -e -- npm >= 11.5.1 guard in is_valid_npm()');
   const guardScript = guardMatch[1];
 
   for (const validVer of ['11.5.1', '11.5.1+build.1', '11.5.2-rc.0', '11.5.2', '11.6.0', '12.0.0']) {
-    const res = spawnSync(process.execPath, ['-e', guardScript, validVer], { encoding: 'utf8' });
+    const res = spawnSync(process.execPath, ['-e', guardScript, '--', validVer], { encoding: 'utf8' });
     assert.equal(res.status, 0, `Expected npm version ${validVer} to pass OIDC version guard`);
   }
-  for (const invalidVer of ['11.5.1-rc.0', '11.5.1-0', '11.5.1foo', '11.5.1.0', '11.5.0', '11.4.9', '10.9.2', '0.0.0', 'not-a-semver']) {
-    const res = spawnSync(process.execPath, ['-e', guardScript, invalidVer], { encoding: 'utf8' });
-    assert.notEqual(res.status, 0, `Expected npm version ${invalidVer} to fail OIDC version guard`);
+  for (const invalidVer of [
+    '11.5.1-rc.0',
+    '11.5.1-0',
+    '11.5.1foo',
+    '11.5.1.0',
+    '11.5.0',
+    '11.4.9',
+    '10.9.2',
+    '0.0.0',
+    'not-a-semver',
+    '--help',
+    '-v',
+    '-p',
+    '',
+  ]) {
+    const res = spawnSync(process.execPath, ['-e', guardScript, '--', invalidVer], { encoding: 'utf8' });
+    assert.notEqual(res.status, 0, `Expected npm version ${JSON.stringify(invalidVer)} to fail OIDC version guard`);
   }
 });
 
