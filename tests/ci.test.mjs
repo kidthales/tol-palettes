@@ -1552,17 +1552,10 @@ test('release.yml routes prereleases to next dist-tag, verifies PyPI digests, en
   const pypiInstall = pypiSteps.find((s) => s.name === 'Install build tool');
   assert.ok(pypiInstall, 'Expected Install build tool step in publish-pypi');
   const installRun = (pypiInstall.run || '').trim();
-  assert.ok(
-    installRun.includes(`pip==${pipPinMatch[1]}`),
-    `Expected publish-pypi Install build tool to pin pip==${pipPinMatch[1]} aligned with requirements-ci.txt`,
-  );
-  assert.ok(
-    installRun.includes(`build==${buildPinMatch[1]}`),
-    `Expected publish-pypi Install build tool to pin build==${buildPinMatch[1]} aligned with requirements-ci.txt`,
-  );
-  assert.ok(
-    installRun.includes(`hatchling==${hatchlingPinMatch[1]}`),
-    `Expected publish-pypi Install build tool to pin hatchling==${hatchlingPinMatch[1]} aligned with requirements-ci.txt`,
+  assert.equal(
+    installRun,
+    `python -m pip install --upgrade pip==${pipPinMatch[1]} build==${buildPinMatch[1]} hatchling==${hatchlingPinMatch[1]}`,
+    'Expected publish-pypi Install build tool to match exact pinned command aligned with requirements-ci.txt',
   );
 
   const pypiBuild = pypiSteps.find((s) => s.name === 'Build sdist and wheel');
